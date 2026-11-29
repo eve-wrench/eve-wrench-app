@@ -474,7 +474,7 @@ impl MainView {
 
     pub(super) fn set_brackets_always_show(
         &mut self,
-        server_path: String,
+        server_paths: Vec<String>,
         enabled: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -482,7 +482,7 @@ impl MainView {
         self.run_job(
             window,
             cx,
-            move |_| scan::set_brackets_always_show(Path::new(&server_path), enabled),
+            move |_| scan::set_brackets_always_show(&server_paths, enabled),
             move |_, result, window, cx| match result {
                 Ok(()) => {
                     let status = if enabled {

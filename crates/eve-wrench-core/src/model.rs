@@ -78,7 +78,9 @@ impl SettingsKind {
 pub struct ServerInfo {
     pub id: Server,
     pub brackets_always_show: bool,
-    pub server_path: String,
+    // One settings folder per EVE install location, e.g. both
+    // "c_ccp_eve_tq_tranquility" and "c_fenris_creations_eve_tq_tranquility".
+    pub server_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -120,6 +122,9 @@ impl SettingsEntry {
 pub struct ProfileData {
     pub name: String,
     pub path: String,
+    // Settings folder the profile lives in, set only when the server has
+    // more than one so the profiles can be told apart.
+    pub install: Option<String>,
     pub accounts: Vec<SettingsEntry>,
     pub characters: Vec<SettingsEntry>,
 }
