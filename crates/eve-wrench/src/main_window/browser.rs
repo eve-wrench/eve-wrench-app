@@ -241,7 +241,7 @@ impl MainView {
             })
             .collect();
 
-        let server_path = server.info.server_path.clone();
+        let server_paths = server.info.server_paths.clone();
         let muted = cx.theme().muted_foreground;
         let content = v_flex()
             .children(section_elements)
@@ -282,7 +282,7 @@ impl MainView {
                             .on_change(cx.listener(
                                 move |this, enabled: &bool, window, cx| {
                                     this.set_brackets_always_show(
-                                        server_path.clone(),
+                                        server_paths.clone(),
                                         *enabled,
                                         window,
                                         cx,
@@ -386,7 +386,16 @@ impl MainView {
             SettingsKind::Char => this.character_sort.toggle(column, false),
         };
         let can_add_all = self.source.as_ref().is_some_and(|s| s.kind() == kind);
-        let show_profile = !profile.name.eq_ignore_ascii_case("default");
+        // The install folder only shows when the server has several, the
+        // profile only when it is not the default one
+        let origin = [
+            profile.install.as_deref(),
+            Some(profile.name.as_str()).filter(|name| !name.eq_ignore_ascii_case("default")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
         let count = profile.entries(kind).len();
 
         let name = self.sort_control(
@@ -395,9 +404,7 @@ impl MainView {
                 .gap_2()
                 .child(ui::section_title(title.to_string()))
                 .child(ui::count_label(count, cx))
-                .when(show_profile, |this| {
-                    this.child(format!("· {}", profile.name))
-                }),
+                .when(!origin.is_empty(), |this| this.child(format!("· {origin}"))),
             SortColumn::Name,
             sort,
             set_sort,

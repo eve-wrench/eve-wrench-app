@@ -94,12 +94,52 @@ fn parse_settings_file(path: &Path, server: Server, profile: &str) -> Option<Set
     })
 }
 
+fn scan_profiles(server_path: &Path, server: Server) -> Vec<ProfileData> {
+    let mut profiles = Vec::new();
+    for profile_path in settings_profile_dirs(server_path) {
+        let dir_name = profile_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        let profile_name = dir_name.trim_start_matches("settings_");
+
+        let mut accounts = Vec::new();
+        let mut characters = Vec::new();
+        if let Ok(files) = fs::read_dir(&profile_path) {
+            for file in files.flatten() {
+                if let Some(settings) = parse_settings_file(&file.path(), server, profile_name) {
+                    match settings.kind {
+                        SettingsKind::User => accounts.push(settings),
+                        SettingsKind::Char => characters.push(settings),
+                    }
+                }
+            }
+        }
+        accounts.sort_by(|a, b| a.id.cmp(&b.id));
+        characters.sort_by(|a, b| a.id.cmp(&b.id));
+
+        profiles.push(ProfileData {
+            name: profile_name.to_string(),
+            path: profile_path.to_string_lossy().into_owned(),
+            install: None,
+            accounts,
+            characters,
+        });
+    }
+    profiles.sort_by(|a, b| a.name.cmp(&b.name));
+    profiles
+}
+
+// The settings folder name comes from the install path, so a server can have
+// several: "c_ccp_eve_tq_tranquility" from an old install next to
+// "c_fenris_creations_eve_tq_tranquility" from a new one. All of them are
+// listed under the same server.
 fn scan_installations(root: &Path) -> Result<Vec<ServerData>, String> {
     if !root.exists() {
         return Ok(Vec::new());
     }
 
-    let mut found: HashMap<Server, (PathBuf, Vec<ProfileData>)> = HashMap::new();
+    let mut found: HashMap<Server, Vec<(PathBuf, Vec<ProfileData>)>> = HashMap::new();
     for entry in fs::read_dir(root).map_err(|e| e.to_string())?.flatten() {
         let path = entry.path();
         if !path.is_dir() {
@@ -113,53 +153,40 @@ fn scan_installations(root: &Path) -> Result<Vec<ServerData>, String> {
             continue;
         };
 
-        let mut profiles = Vec::new();
-        for profile_path in settings_profile_dirs(&path) {
-            let dir_name = profile_path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or_default();
-            let profile_name = dir_name.trim_start_matches("settings_");
-
-            let mut accounts = Vec::new();
-            let mut characters = Vec::new();
-            if let Ok(files) = fs::read_dir(&profile_path) {
-                for file in files.flatten() {
-                    if let Some(settings) = parse_settings_file(&file.path(), server, profile_name)
-                    {
-                        match settings.kind {
-                            SettingsKind::User => accounts.push(settings),
-                            SettingsKind::Char => characters.push(settings),
-                        }
-                    }
-                }
-            }
-            accounts.sort_by(|a, b| a.id.cmp(&b.id));
-            characters.sort_by(|a, b| a.id.cmp(&b.id));
-
-            profiles.push(ProfileData {
-                name: profile_name.to_string(),
-                path: profile_path.to_string_lossy().into_owned(),
-                accounts,
-                characters,
-            });
+        let profiles = scan_profiles(&path, server);
+        if !profiles.is_empty() {
+            found.entry(server).or_default().push((path, profiles));
         }
-        profiles.sort_by(|a, b| a.name.cmp(&b.name));
-        found.insert(server, (path, profiles));
     }
 
     Ok(Server::ALL
         .into_iter()
         .filter_map(|server| {
-            let (path, profiles) = found.remove(&server)?;
-            if profiles.is_empty() {
-                return None;
+            let mut installs = found.remove(&server)?;
+            installs.sort_by(|a, b| a.0.cmp(&b.0));
+            let several = installs.len() > 1;
+
+            let mut server_paths = Vec::new();
+            let mut profiles = Vec::new();
+            for (path, install_profiles) in installs {
+                let install = path
+                    .file_name()
+                    .filter(|_| several)
+                    .map(|n| n.to_string_lossy().into_owned());
+                profiles.extend(install_profiles.into_iter().map(|profile| ProfileData {
+                    install: install.clone(),
+                    ..profile
+                }));
+                server_paths.push(path.to_string_lossy().into_owned());
             }
+
             Some(ServerData {
                 info: ServerInfo {
                     id: server,
-                    brackets_always_show: read_brackets_setting(&path),
-                    server_path: path.to_string_lossy().into_owned(),
+                    brackets_always_show: server_paths
+                        .iter()
+                        .any(|path| read_brackets_setting(Path::new(path))),
+                    server_paths,
                 },
                 profiles,
             })
@@ -265,10 +292,16 @@ fn read_brackets_setting(server_path: &Path) -> bool {
 
 // Applies to every profile folder of the server, since EVE reads prefs.ini
 // from whichever profile the client launches with.
-pub fn set_brackets_always_show(server_path: &Path, enabled: bool) -> Result<(), String> {
+pub fn set_brackets_always_show<P: AsRef<Path>>(
+    server_paths: &[P],
+    enabled: bool,
+) -> Result<(), String> {
     let setting_line = format!("{}{}", BRACKETS_KEY, if enabled { "1" } else { "0" });
 
-    for profile in settings_profile_dirs(server_path) {
+    let profiles = server_paths
+        .iter()
+        .flat_map(|path| settings_profile_dirs(path.as_ref()));
+    for profile in profiles {
         let prefs_path = profile.join("prefs.ini");
         let content = if prefs_path.exists() {
             let existing = fs::read_to_string(&prefs_path).map_err(|e| e.to_string())?;
@@ -309,6 +342,46 @@ mod tests {
         assert_eq!(backup.kind, SettingsKind::User);
         assert_eq!(backup.original_id, "12345");
         assert_eq!(backup.timestamp, 1_700_000_000);
+    }
+
+    #[test]
+    fn installs_of_one_server_are_merged() {
+        let root = std::env::temp_dir().join("eve-wrench-scan-test");
+        let _ = fs::remove_dir_all(&root);
+        let old = root.join("c_ccp_eve_tq_tranquility/settings_Default");
+        let new = root.join("c_fenris_creations_eve_tq_tranquility/settings_Default");
+        let sisi = root.join("c_ccp_eve_sisi_singularity/settings_Default");
+        for (dir, file) in [
+            (&old, "core_char_1.dat"),
+            (&new, "core_char_2.dat"),
+            (&sisi, "core_user_3.dat"),
+        ] {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join(file), b"x").unwrap();
+        }
+
+        let servers = scan_installations(&root).unwrap();
+        assert_eq!(servers.len(), 2);
+
+        let tq = &servers[0];
+        assert_eq!(tq.info.server_paths.len(), 2);
+        let installs: Vec<_> = tq.profiles.iter().map(|p| p.install.as_deref()).collect();
+        assert_eq!(
+            installs,
+            [
+                Some("c_ccp_eve_tq_tranquility"),
+                Some("c_fenris_creations_eve_tq_tranquility")
+            ]
+        );
+        assert_eq!(tq.profiles[1].characters[0].id, "2");
+
+        // A single install needs no label
+        assert_eq!(servers[1].profiles[0].install, None);
+
+        set_brackets_always_show(&tq.info.server_paths, true).unwrap();
+        assert!(read_brackets_setting(old.parent().unwrap()));
+        assert!(read_brackets_setting(new.parent().unwrap()));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
