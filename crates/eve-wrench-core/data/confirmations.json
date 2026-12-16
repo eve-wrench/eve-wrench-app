@@ -1,5 +1,5 @@
 {
-  "client_build": 3687575,
+  "client_build": 3856952,
   "dialogs": [
     {
       "answer": 6,
@@ -31,7 +31,7 @@
       "answer": 6,
       "body": {
         "en": "… … in your fleet will not be linked to the trace.\nAre you sure you want to continue?",
-        "zh": "舰队内的…艘…将无法追踪。\n你确定要继续吗？"
+        "zh": "舰队中有……将无法连接到该轨迹。\n你确定要继续吗？"
       },
       "key": "AcceptActivateRandomJumpWithoutMembers",
       "kind": "question",
@@ -57,7 +57,7 @@
       "answer": 6,
       "body": {
         "en": "… … in your fleet cannot jump. Are you sure you want to continue and leave them behind?",
-        "zh": "你舰队中的…艘…无法进行跳跃。你确定放弃这些舰船并继续吗？"
+        "zh": "你的舰队中有……无法进行跳跃。确定要继续并将这些舰船留在原地吗？"
       },
       "key": "AcceptRandomJumpWithoutMembers",
       "kind": "question",
@@ -1598,12 +1598,25 @@
       }
     },
     {
-      "answer": 6,
+      "answer": null,
       "body": {
         "en": "This market order will cost … in broker's fees and … in Exordium Tax to set up. Are you sure you want to continue?",
         "zh": "下发这份市场订单需要缴纳…的中介费和…始源星域税费。你确定要继续吗？"
       },
       "key": "ConfirmMarketOrder",
+      "kind": "question",
+      "title": {
+        "en": "Confirm Order",
+        "zh": "订单确认"
+      }
+    },
+    {
+      "answer": 6,
+      "body": {
+        "en": "This market order will cost … in broker's fees to set up. Are you sure you want to continue?",
+        "zh": "下发这份市场订单需要缴纳…的经纪人中介费。你确定要继续吗？"
+      },
+      "key": "ConfirmMarketOrderNoSecurityTax",
       "kind": "question",
       "title": {
         "en": "Confirm Order",
