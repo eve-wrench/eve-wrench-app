@@ -21,7 +21,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 actions!(eve_wrench, [Quit]);
 
-pub const LOCALES: [(&str, &str); 2] = [("en", "English"), ("zh-CN", "中文")];
+pub const LOCALES: [(&str, &str); 3] = [("en", "English"), ("ru", "Русский"), ("zh-CN", "中文")];
 
 fn main() {
     logging::init();
