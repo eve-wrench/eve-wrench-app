@@ -6,7 +6,7 @@
 // app. The observation is going away anyway, so the exception is caught here.
 //
 // Remove this once gpui-kit ships a GPUI with the actual fix:
-// https://github.com/zed-industries/zed/pull/65186
+// https://github.com/zed-industries/gpui/pull/1111
 
 use objc2::exception::catch;
 use objc2::ffi::{class_getInstanceMethod, method_getImplementation, method_setImplementation};
