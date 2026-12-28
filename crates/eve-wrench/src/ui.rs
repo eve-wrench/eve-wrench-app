@@ -318,7 +318,7 @@ pub fn segmented_inline<L: Into<SharedString>>(
             div()
                 .id(i)
                 .h(px(22.))
-                .px(px(6.))
+                .px(px(10.))
                 .flex()
                 .items_center()
                 .justify_center()

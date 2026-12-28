@@ -161,13 +161,12 @@ impl LayoutEditor {
         }
     }
 
-    // Station-only windows are left out in space, inflight ones docked, and
-    // both of those out at structures.
+    // Docked windows are left out in space, inflight ones docked; at a
+    // structure the station-only ones hide, in a station the structure-only
+    // ones.
     pub(super) fn in_location(&self, window: &WindowState) -> bool {
         match self.location {
-            Location::InSpace => {
-                !model::station_only(window) && !model::structure_only(window)
-            }
+            Location::InSpace => !model::docked_only(window),
             Location::Structure => {
                 !model::space_only(window) && !model::station_only(window)
             }
@@ -487,7 +486,7 @@ impl LayoutEditor {
             .justify_center()
             .gap_1()
             .p_0p5()
-            .px_2()
+            .px_3()
             .rounded(px(8.))
             .border_1()
             .border_color(chrome_border)

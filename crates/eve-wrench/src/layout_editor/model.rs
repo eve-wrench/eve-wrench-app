@@ -63,8 +63,7 @@ impl Desktop {
 }
 
 // Windows that only exist in an NPC station.
-const STATION_ONLY: [&str; 6] = [
-    "lobbyWnd",
+const STATION_ONLY: [&str; 5] = [
     "repairshop",
     "tradeWnd",
     "StationItems",
@@ -74,6 +73,10 @@ const STATION_ONLY: [&str; 6] = [
 
 // Windows that only exist docked at an Upwell structure.
 const STRUCTURE_ONLY: [&str; 1] = ["InventoryStructure"];
+
+// The docked services window exists at both stations and structures; the
+// client reuses the same window id for both.
+const DOCKED_BOTH: [&str; 1] = ["lobbyWnd"];
 
 // Windows from the client's inflight UI, which only show in space.
 const SPACE_ONLY: [&str; 6] = [
@@ -92,6 +95,13 @@ pub fn station_only(window: &WindowState) -> bool {
 
 pub fn structure_only(window: &WindowState) -> bool {
     STRUCTURE_ONLY.contains(&window.id())
+}
+
+// Anything that never shows in space: the two tables above plus the shared
+// docked services window.
+pub fn docked_only(window: &WindowState) -> bool {
+    let id = window.id();
+    station_only(window) || structure_only(window) || DOCKED_BOTH.contains(&id)
 }
 
 pub fn space_only(window: &WindowState) -> bool {
@@ -624,16 +634,18 @@ mod tests {
     #[test]
     fn splits_windows_by_location() {
         let space = window("bytes:overview_3", None);
-        let station = window("bytes:lobbyWnd", None);
+        // The services window works docked at both stations and structures
+        let station_services = window("bytes:lobbyWnd", None);
+        let station = window("bytes:InventoryStation", None);
         let structure = window("bytes:InventoryStructure", None);
         let both = window("bytes:overviewsettings", None);
-        assert!(space_only(&space) && !station_only(&space) && !structure_only(&space));
-        assert!(station_only(&station) && !space_only(&station) && !structure_only(&station));
-        assert!(structure_only(&structure) && !space_only(&structure) && !station_only(&structure));
-        assert!(!space_only(&both) && !station_only(&both) && !structure_only(&both));
+        assert!(space_only(&space) && !docked_only(&space));
+        assert!(docked_only(&station_services) && !station_only(&station_services));
+        assert!(station_only(&station) && !structure_only(&station));
+        assert!(structure_only(&structure) && !station_only(&structure));
+        assert!(!space_only(&both) && !docked_only(&both));
         // The same inventory window id per context
         assert!(space_only(&window("bytes:InventorySpace", None)));
-        assert!(station_only(&window("bytes:InventoryStation", None)));
         assert!(station_only(&window("bytes:InventoryStationCorp", None)));
     }
 
