@@ -93,7 +93,19 @@ impl LayoutEditor {
                         Some(format!("{open}/{}", list.len())),
                         cx,
                     )))
-                    .children(list.into_iter().map(|w| self.render_list_row(w, cx))),
+                    .children(list.into_iter().flat_map(|w| {
+                        let mut rows = vec![self.render_list_row(w, cx).into_any_element()];
+                        // A stack's tabs hang under its row, so the grouping
+                        // is visible at a glance
+                        if w.is_stack() {
+                            for member in model::members(&self.windows, &w.key) {
+                                rows.push(
+                                    self.render_stack_member_row(member, cx).into_any_element(),
+                                );
+                            }
+                        }
+                        rows
+                    })),
             );
         }
 
@@ -106,6 +118,61 @@ impl LayoutEditor {
             .border_color(cx.theme().border)
             .overflow_y_scroll()
             .children(sections)
+    }
+
+    // A stack's tab: indented under its stack's row with a hairline, the
+    // click selects it (its flags are its own, its geometry is the stack's).
+    fn render_stack_member_row(
+        &self,
+        window: &WindowState,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let selected = self.selected.as_deref() == Some(window.key.as_str());
+        let theme = cx.theme();
+        let accent = ui::target_color();
+        let hover = theme.muted.opacity(0.6);
+        let key = window.key.clone();
+        let open = window.open;
+        let (fg, muted) = (theme.foreground, theme.muted_foreground);
+        h_flex()
+            .id(SharedString::from(format!("list-{}", window.key)))
+            .ml_4()
+            .pl_3()
+            .border_l_1()
+            .border_color(theme.border.opacity(0.5))
+            .gap_2()
+            .py_0p5()
+            .text_xs()
+            .cursor_pointer()
+            .map(|this| {
+                if selected {
+                    this.bg(accent.opacity(0.1))
+                } else {
+                    this.hover(move |s| s.bg(hover))
+                }
+            })
+            .child(
+                Icon::new(model::icon(window))
+                    .xsmall()
+                    .text_color(if selected { accent } else { muted }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(if open { fg.opacity(0.85) } else { muted.opacity(0.6) })
+                    .child(model::window_name(window.id())),
+            )
+            .when(window.locked, |this| {
+                this.child(Icon::new(IconName::Lock).xsmall().text_color(muted))
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if !open {
+                    this.show_closed = true;
+                }
+                this.select(Some(key.clone()), window, cx);
+            }))
     }
 
     fn render_flag(
@@ -402,7 +469,7 @@ impl LayoutEditor {
                             .child(t!("layoutEditor.neocomSide").to_string()),
                     )
                     .child(
-                        ui::segmented(
+                        ui::segmented_inline(
                             "neocom-side",
                             [
                                 t!("layoutEditor.neocomLeft").to_string(),
@@ -431,8 +498,7 @@ impl LayoutEditor {
                                 }
                             },
                             cx,
-                        )
-                        .flex_1(),
+                        ),
                     ),
             )
             .child(

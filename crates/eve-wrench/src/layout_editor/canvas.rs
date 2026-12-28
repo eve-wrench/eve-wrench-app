@@ -501,7 +501,7 @@ impl LayoutEditor {
             )
             .child(div().w(px(1.)).h_4().mx_1().bg(chrome_border))
             .child(
-                ui::segmented(
+                ui::segmented_inline(
                     "location",
                     [
                         t!("layoutEditor.inSpace").to_string(),
@@ -530,8 +530,7 @@ impl LayoutEditor {
                     },
                     cx,
                 )
-                .flex_none()
-                .w(px(300.)),
+                .flex_none(),
             )
             .child(div().w(px(1.)).h_4().mx_1().bg(chrome_border))
             .child(

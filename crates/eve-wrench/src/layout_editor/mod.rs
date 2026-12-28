@@ -272,7 +272,9 @@ impl LayoutEditor {
         let Some(mut rect) = window.rect else {
             return;
         };
-        let key = window.key.clone();
+        // A tab's geometry is the stack's: the client keeps tabs on the
+        // stack's rect, so editing one moves the whole stack
+        let key = window.stack.clone().unwrap_or_else(|| window.key.clone());
         f(&mut rect);
         model::set_rect(&mut self.windows, &key, rect);
     }
