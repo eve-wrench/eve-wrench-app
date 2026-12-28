@@ -1,4 +1,4 @@
-use eve_wrench_core::window_layout::{NeocomSide, WindowState};
+use eve_wrench_core::window_layout::{Neocom, NeocomSide, WindowState};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
@@ -528,7 +528,7 @@ impl LayoutEditor {
                         }),
                         {
                             let editor = cx.entity().downgrade();
-                            move |i, _, cx| {
+                            move |i, window, cx| {
                                 editor
                                     .update(cx, |this, cx| {
                                         let side = if i == 0 {
@@ -537,8 +537,11 @@ impl LayoutEditor {
                                             NeocomSide::Right
                                         };
                                         if this.neocom.side != side {
-                                            this.neocom.side = side;
-                                            cx.notify();
+                                            let neocom = Neocom {
+                                                side,
+                                                ..this.neocom
+                                            };
+                                            this.edit(window, cx, |this| this.set_neocom(neocom));
                                         }
                                     })
                                     .ok();

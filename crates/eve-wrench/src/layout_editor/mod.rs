@@ -80,6 +80,9 @@ enum Location {
     Docked,
 }
 
+// Neocom widths the editor accepts
+const NEOCOM_WIDTHS: std::ops::RangeInclusive<i64> = 20..=400;
+
 // Rects where the client shows them, which is what the editor works on.
 fn placed(mut layout: WindowLayout) -> WindowLayout {
     let neocom = layout.neocom;
@@ -205,16 +208,20 @@ impl LayoutEditor {
         subscriptions.push(cx.subscribe_in(
             &neocom_width_input,
             window,
-            move |this, input, event, _, cx| {
+            move |this, input, event, window, cx| {
+                // The client's default is 48. Out of range numbers are
+                // mostly half-typed ones, so they're ignored, not clamped.
                 if let InputEvent::Change = event
-                    && let Ok(value) = input.read(cx).value().trim().parse::<i64>()
+                    && let Ok(width) = input.read(cx).value().trim().parse::<i64>()
+                    && NEOCOM_WIDTHS.contains(&width)
+                    && width != this.neocom.width
                 {
-                    // The client's default is 48; keep it in a sane range
-                    let width = value.clamp(20, 400);
-                    if width != this.neocom.width {
-                        this.neocom.width = width;
-                        cx.notify();
-                    }
+                    let neocom = Neocom {
+                        width,
+                        ..this.neocom
+                    };
+                    this.typed_edit("neocom-width".into(), cx, |this| this.set_neocom(neocom));
+                    this.sync_rect_inputs(window, cx);
                 }
             },
         ));
@@ -259,6 +266,7 @@ impl LayoutEditor {
     fn snapshot(&self) -> Snapshot {
         Snapshot {
             windows: self.windows.clone(),
+            neocom: self.neocom,
             selected: self.selected.clone(),
         }
     }
@@ -280,6 +288,11 @@ impl LayoutEditor {
         let key = window.stack.clone().unwrap_or_else(|| window.key.clone());
         f(&mut rect);
         model::set_rect(&mut self.windows, &key, rect);
+    }
+
+    fn set_neocom(&mut self, neocom: Neocom) {
+        model::move_neocom(&mut self.windows, self.neocom, neocom);
+        self.neocom = neocom;
     }
 
     fn update_selected(&mut self, f: impl FnOnce(&mut WindowState)) {
@@ -345,18 +358,18 @@ impl LayoutEditor {
                 let Ok(layout) = disk.map(placed) else {
                     return;
                 };
-                this.neocom = layout.neocom;
-                this.saved_neocom = layout.neocom;
                 this.compact_default = layout.compact_default;
-                let disk = layout.windows;
-                if disk == this.saved || !matches!(this.state, LoadState::Ready) {
+                let unchanged = layout.windows == this.saved && layout.neocom == this.saved_neocom;
+                if unchanged || !matches!(this.state, LoadState::Ready) {
                     return;
                 }
                 if this.is_dirty() {
                     this.disk_changed = true;
                 } else {
-                    this.saved = disk.clone();
-                    this.windows = disk;
+                    this.neocom = layout.neocom;
+                    this.saved_neocom = layout.neocom;
+                    this.saved = layout.windows.clone();
+                    this.windows = layout.windows;
                     this.history.clear();
                     this.after_structural_change(window, cx);
                 }
@@ -378,14 +391,18 @@ impl LayoutEditor {
     }
 
     fn sync_inputs(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_rect_inputs(window, cx);
+        let width = self.neocom.width.to_string();
+        self.neocom_width_input
+            .update(cx, |input, cx| input.set_value(width, window, cx));
+    }
+
+    fn sync_rect_inputs(&self, window: &mut Window, cx: &mut Context<Self>) {
         let rect = self.selected_window().and_then(|w| w.rect);
         for (field, input) in RectField::ALL.iter().zip(&self.rect_inputs) {
             let text = rect.map(|r| field.get(&r).to_string()).unwrap_or_default();
             input.update(cx, |input, cx| input.set_value(text, window, cx));
         }
-        let width = self.neocom.width.to_string();
-        self.neocom_width_input
-            .update(cx, |input, cx| input.set_value(width, window, cx));
     }
 
     // An undoable change made through buttons, toggles or the canvas.
@@ -400,7 +417,7 @@ impl LayoutEditor {
     fn typed_edit(&mut self, key: String, cx: &mut Context<Self>, f: impl FnOnce(&mut Self)) {
         let before = self.snapshot();
         f(self);
-        if self.windows != before.windows {
+        if self.windows != before.windows || self.neocom != before.neocom {
             self.history.record(before, Some(key));
         }
         cx.notify();
@@ -415,6 +432,7 @@ impl LayoutEditor {
 
     fn restore(&mut self, snapshot: Snapshot, window: &mut Window, cx: &mut Context<Self>) {
         self.windows = snapshot.windows;
+        self.neocom = snapshot.neocom;
         self.selected = snapshot.selected;
         self.after_structural_change(window, cx);
     }
@@ -438,7 +456,10 @@ impl LayoutEditor {
     }
 
     fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.edit(window, cx, |this| this.windows = this.saved.clone());
+        self.edit(window, cx, |this| {
+            this.windows = this.saved.clone();
+            this.neocom = this.saved_neocom;
+        });
     }
 
     // --- stack edits -------------------------------------------------------
@@ -517,7 +538,7 @@ impl LayoutEditor {
                 match result {
                     Ok(()) => {
                         this.saved = shown;
-                        this.saved_neocom = this.neocom;
+                        this.saved_neocom = neocom;
                         this.disk_changed = false;
                         ui::notify_success(
                             t!("layoutEditor.saved"),

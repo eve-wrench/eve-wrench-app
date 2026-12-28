@@ -29,6 +29,9 @@ pub(super) struct Drag {
     origin: Point<Pixels>,
     start: WindowRect,
     before: Snapshot,
+    // Stack the cursor started on, which takes no drop until the cursor has
+    // left it, so that nudging a window lying on a stack doesn't stack it
+    start_stack: Option<String>,
 }
 
 // Zoom and pan on top of fitting the screen into the canvas.
@@ -185,12 +188,14 @@ impl LayoutEditor {
         let Some(start) = self.selected_window().and_then(|w| w.rect) else {
             return;
         };
+        let start_stack = self.stack_under_cursor(&key, position, self.mapping());
         self.drag = Some(Drag {
             key,
             edges,
             origin: position,
             start,
             before: self.snapshot(),
+            start_stack,
         });
         cx.notify();
     }
@@ -233,7 +238,16 @@ impl LayoutEditor {
         );
         let key = drag.key.clone();
         model::set_rect(&mut self.windows, &key, rect);
-        self.drop_target = self.stack_under_cursor(drag, event.position, mapping);
+        // Only a move can drop onto a stack, a resize can't
+        if drag.edges.is_move() {
+            let target = self.stack_under_cursor(&key, event.position, mapping);
+            if let Some(drag) = &mut self.drag
+                && drag.start_stack != target
+            {
+                drag.start_stack = None;
+                self.drop_target = target;
+            }
+        }
         self.sync_inputs(window, cx);
         cx.notify();
     }
@@ -273,11 +287,11 @@ impl LayoutEditor {
         cx.notify();
     }
 
-    // The visible stack the cursor points at; both a plain window and
-    // another stack can be dropped on it.
+    // The topmost visible stack the cursor points at, other than the dragged
+    // window itself; both a plain window and another stack can be dropped on it.
     fn stack_under_cursor(
         &self,
-        drag: &Drag,
+        dragged: &str,
         position: Point<Pixels>,
         mapping: Mapping,
     ) -> Option<String> {
@@ -287,12 +301,15 @@ impl LayoutEditor {
         let y = ((f32::from(position.y - origin.y) - f32::from(mapping.offset.y)) / mapping.scale)
             .round() as i64;
         self.visible()
-            .filter(|w| w.is_stack() && w.key != drag.key)
-            .find(|w| {
+            .filter(|w| w.is_stack() && w.key != dragged)
+            .filter(|w| {
                 w.rect.is_some_and(|r| {
                     x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
                 })
             })
+            // Drawn in list order with open windows over closed ones, so the
+            // last match is on top
+            .max_by_key(|w| w.open)
             .map(|w| w.key.clone())
     }
 

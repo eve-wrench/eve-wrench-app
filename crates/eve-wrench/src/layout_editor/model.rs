@@ -500,6 +500,7 @@ pub fn drag_rect(
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub windows: Vec<WindowState>,
+    pub neocom: Neocom,
     pub selected: Option<String>,
 }
 
@@ -512,6 +513,14 @@ pub fn set_rect(windows: &mut [WindowState], key: &str, rect: WindowRect) {
         if window.key == key || window.stack.as_deref() == Some(key) {
             window.rect = Some(rect);
         }
+    }
+}
+
+// Moves windows along when the Neocom changes, the way the client would show
+// the same stored rects: docked ones stay docked.
+pub fn move_neocom(windows: &mut [WindowState], from: Neocom, to: Neocom) {
+    for window in windows.iter_mut() {
+        window.rect = window.rect.map(|r| to.place(from.store(r)));
     }
 }
 
@@ -583,6 +592,30 @@ mod tests {
         let lines = SnapLines::new(desktop, std::iter::empty());
         let snapped = drag_rect(start, Edges::MOVE, (-50, 0), desktop, Some((&lines, 8)));
         assert_eq!(snapped.x, 45);
+    }
+
+    #[test]
+    fn docked_windows_follow_the_neocom() {
+        let neocom = |side, width| Neocom { side, width };
+        let left = neocom(NeocomSide::Left, 48);
+        let mut windows = vec![window("a", None), window("b", None), window("c", None)];
+        windows[0].rect = Some(rect(48, 0, 200, 100));
+        windows[1].rect = Some(rect(300, 0, 200, 100));
+        windows[2].rect = Some(rect(800, 0, 200, 100));
+        let xs = |windows: &[WindowState]| -> Vec<i64> {
+            windows.iter().map(|w| w.rect.unwrap().x).collect()
+        };
+
+        let wider = neocom(NeocomSide::Left, 60);
+        move_neocom(&mut windows, left, wider);
+        assert_eq!(xs(&windows), [60, 300, 800]);
+
+        let right = neocom(NeocomSide::Right, 60);
+        move_neocom(&mut windows, wider, right);
+        assert_eq!(xs(&windows), [0, 300, 740]);
+
+        move_neocom(&mut windows, right, left);
+        assert_eq!(xs(&windows), [48, 300, 800]);
     }
 
     #[test]
