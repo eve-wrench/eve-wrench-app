@@ -265,29 +265,12 @@ impl LayoutEditor {
                     let key = drag.key.clone();
                     model::stack_window(&mut self.windows, &key, &stack_key);
                 }
-                Self::debug_drop(format!(
-                    "drop: {} {} onto {stack_key}",
-                    drag.key,
-                    if stacked { "merges" } else { "joins" }
-                ));
             }
             if drag.before.windows != self.windows {
                 self.history.record(drag.before, None);
             }
         }
         cx.notify();
-    }
-
-    // TEMP: drop debugging, removed once stacking is confirmed
-    fn debug_drop(message: String) {
-        use std::io::Write as _;
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open("/tmp/wrench-drop-debug.log")
-        {
-            let _ = writeln!(f, "{message}");
-        }
     }
 
     // The visible stack the cursor points at; both a plain window and
@@ -312,10 +295,6 @@ impl LayoutEditor {
                 })
             })
             .map(|w| w.key.clone());
-        Self::debug_drop(format!(
-            "move: dragged={} at ({x},{y}) -> {found:?}",
-            drag.key
-        ));
         found
     }
 
