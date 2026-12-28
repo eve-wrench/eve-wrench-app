@@ -531,7 +531,7 @@ impl LayoutEditor {
                     cx,
                 )
                 .flex_none()
-                .w(px(220.)),
+                .w(px(300.)),
             )
             .child(div().w(px(1.)).h_4().mx_1().bg(chrome_border))
             .child(
