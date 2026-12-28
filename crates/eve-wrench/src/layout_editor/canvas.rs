@@ -250,12 +250,26 @@ impl LayoutEditor {
             self.select(None, window, cx);
         }
         if let Some(drag) = self.drag.take() {
-            // Chrome-tab-docking: dropping a window on a stack adds it as a
-            // tab; only stacks accept drops, plain windows just move
+            // Chrome-tab-docking: the drop target takes the window as a tab,
+            // or merges stacks when a stack was dropped on a stack
             let stack_key = self.drop_target.take();
             if let Some(stack_key) = stack_key {
-                let key = drag.key.clone();
-                model::stack_window(&mut self.windows, &key, &stack_key);
+                let stacked = self
+                    .windows
+                    .iter()
+                    .find(|w| w.key == drag.key)
+                    .map_or(false, |w| w.is_stack());
+                if stacked {
+                    model::merge_stacks(&mut self.windows, &drag.key, &stack_key);
+                } else {
+                    let key = drag.key.clone();
+                    model::stack_window(&mut self.windows, &key, &stack_key);
+                }
+                Self::debug_drop(format!(
+                    "drop: {} {} onto {stack_key}",
+                    drag.key,
+                    if stacked { "merges" } else { "joins" }
+                ));
             }
             if drag.before.windows != self.windows {
                 self.history.record(drag.before, None);
@@ -264,31 +278,45 @@ impl LayoutEditor {
         cx.notify();
     }
 
-    // The visible stack the cursor points at, if the dragged window can join
-    // it (stacks don't join stacks).
+    // TEMP: drop debugging, removed once stacking is confirmed
+    fn debug_drop(message: String) {
+        use std::io::Write as _;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/tmp/wrench-drop-debug.log")
+        {
+            let _ = writeln!(f, "{message}");
+        }
+    }
+
+    // The visible stack the cursor points at; both a plain window and
+    // another stack can be dropped on it.
     fn stack_under_cursor(
         &self,
         drag: &Drag,
         position: Point<Pixels>,
         mapping: Mapping,
     ) -> Option<String> {
-        let dragged = self.windows.iter().find(|w| w.key == drag.key)?;
-        if dragged.is_stack() {
-            return None;
-        }
         let origin = self.canvas_bounds.get().origin;
         let x = ((f32::from(position.x - origin.x) - f32::from(mapping.offset.x)) / mapping.scale)
             .round() as i64;
         let y = ((f32::from(position.y - origin.y) - f32::from(mapping.offset.y)) / mapping.scale)
             .round() as i64;
-        self.visible()
+        let found = self
+            .visible()
             .filter(|w| w.is_stack() && w.key != drag.key)
             .find(|w| {
                 w.rect.is_some_and(|r| {
                     x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
                 })
             })
-            .map(|w| w.key.clone())
+            .map(|w| w.key.clone());
+        Self::debug_drop(format!(
+            "move: dragged={} at ({x},{y}) -> {found:?}",
+            drag.key
+        ));
+        found
     }
 
     // Open windows on the canvas, plus closed ones when they're shown.

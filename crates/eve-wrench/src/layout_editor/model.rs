@@ -166,6 +166,21 @@ pub fn ungroup_stack(windows: &mut [WindowState], stack: &str) {
     }
 }
 
+// Merges one stack into another: every tab moves over and sits on the
+// target's rect. The emptied stack stays in the file as a leftover the
+// client no longer shows.
+pub fn merge_stacks(windows: &mut [WindowState], from: &str, into: &str) {
+    let target_rect = windows.iter().find(|w| w.key == into).and_then(|w| w.rect);
+    for window in windows.iter_mut() {
+        if window.stack.as_deref() == Some(from) {
+            window.stack = Some(into.to_string());
+            if let Some(rect) = target_rect {
+                window.rect = Some(rect);
+            }
+        }
+    }
+}
+
 // Windows drawn on the canvas: everything with a rect that isn't a tab inside
 // a stack. Stacks without tabs are leftovers the client no longer shows.
 pub fn on_canvas(window: &WindowState, windows: &[WindowState]) -> bool {
@@ -616,6 +631,26 @@ mod tests {
         ];
         set_rect(&mut windows, "bytes:548", rect(0, 0, 300, 300));
         assert!(windows.iter().all(|w| w.rect == Some(rect(0, 0, 300, 300))));
+    }
+
+    #[test]
+    fn merges_stacks() {
+        let mut windows = vec![
+            window("bytes:334", None),
+            window("bytes:44", None),
+            window("bytes:chatchannel_corp", Some("bytes:334")),
+            window("bytes:chatchannel_local", Some("bytes:44")),
+        ];
+        set_rect(&mut windows, "bytes:44", rect(0, 0, 300, 200));
+        merge_stacks(&mut windows, "bytes:334", "bytes:44");
+        // Every tab moves over and sits on the target's rect
+        assert_eq!(windows[2].stack.as_deref(), Some("bytes:44"));
+        assert_eq!(windows[2].rect, Some(rect(0, 0, 300, 200)));
+        assert_eq!(windows[3].stack.as_deref(), Some("bytes:44"));
+        // The emptied stack stays in the model as a leftover
+        assert!(windows.iter().any(|w| w.key == "bytes:334"));
+        // Only the target still has tabs, so only it is joinable now
+        assert_eq!(joinable_stacks(&windows, "bytes:overview").len(), 1);
     }
 
     #[test]
