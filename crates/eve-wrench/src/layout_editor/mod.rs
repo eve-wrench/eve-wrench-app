@@ -153,6 +153,8 @@ pub struct LayoutEditor {
     selected: Option<String>,
     hovered: Option<String>,
     drag: Option<Drag>,
+    // The stack under the cursor while a window is dragged onto it
+    drop_target: Option<String>,
     pan: Option<Pan>,
     view: View,
     canvas_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -235,6 +237,7 @@ impl LayoutEditor {
             selected: None,
             hovered: None,
             drag: None,
+            drop_target: None,
             pan: None,
             view: View::default(),
             canvas_bounds: Rc::new(Cell::new(Bounds::default())),

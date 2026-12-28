@@ -167,9 +167,7 @@ impl LayoutEditor {
     pub(super) fn in_location(&self, window: &WindowState) -> bool {
         match self.location {
             Location::InSpace => !model::docked_only(window),
-            Location::Structure => {
-                !model::space_only(window) && !model::station_only(window)
-            }
+            Location::Structure => !model::space_only(window) && !model::station_only(window),
             Location::Docked => !model::space_only(window) && !model::structure_only(window),
         }
     }
@@ -235,6 +233,7 @@ impl LayoutEditor {
         );
         let key = drag.key.clone();
         model::set_rect(&mut self.windows, &key, rect);
+        self.drop_target = self.stack_under_cursor(drag, event.position, mapping);
         self.sync_inputs(window, cx);
         cx.notify();
     }
@@ -250,12 +249,46 @@ impl LayoutEditor {
         {
             self.select(None, window, cx);
         }
-        if let Some(drag) = self.drag.take()
-            && drag.before.windows != self.windows
-        {
-            self.history.record(drag.before, None);
+        if let Some(drag) = self.drag.take() {
+            // Chrome-tab-docking: dropping a window on a stack adds it as a
+            // tab; only stacks accept drops, plain windows just move
+            let stack_key = self.drop_target.take();
+            if let Some(stack_key) = stack_key {
+                let key = drag.key.clone();
+                model::stack_window(&mut self.windows, &key, &stack_key);
+            }
+            if drag.before.windows != self.windows {
+                self.history.record(drag.before, None);
+            }
         }
         cx.notify();
+    }
+
+    // The visible stack the cursor points at, if the dragged window can join
+    // it (stacks don't join stacks).
+    fn stack_under_cursor(
+        &self,
+        drag: &Drag,
+        position: Point<Pixels>,
+        mapping: Mapping,
+    ) -> Option<String> {
+        let dragged = self.windows.iter().find(|w| w.key == drag.key)?;
+        if dragged.is_stack() {
+            return None;
+        }
+        let origin = self.canvas_bounds.get().origin;
+        let x = ((f32::from(position.x - origin.x) - f32::from(mapping.offset.x)) / mapping.scale)
+            .round() as i64;
+        let y = ((f32::from(position.y - origin.y) - f32::from(mapping.offset.y)) / mapping.scale)
+            .round() as i64;
+        self.visible()
+            .filter(|w| w.is_stack() && w.key != drag.key)
+            .find(|w| {
+                w.rect.is_some_and(|r| {
+                    x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
+                })
+            })
+            .map(|w| w.key.clone())
     }
 
     // Open windows on the canvas, plus closed ones when they're shown.
@@ -276,13 +309,15 @@ impl LayoutEditor {
         let accent = ui::target_color();
         let selected = self.selected.as_deref() == Some(state.key.as_str());
         let hovered = self.hovered.as_deref() == Some(state.key.as_str());
+        // Chrome-tab-docking signifier: the stack that would take the drop
+        let drop_target = self.drop_target.as_deref() == Some(state.key.as_str());
         let bounds = mapping.rect(&state.rect.expect("windows on the canvas have a rect"));
         let name = model::display_name(state, &self.windows);
         let dims = state
             .rect
             .map(|r| format!("{} × {}", r.width, r.height))
             .unwrap_or_default();
-        let border = if selected {
+        let border = if drop_target || selected {
             accent
         } else if hovered {
             theme.foreground.opacity(0.5)
@@ -307,6 +342,7 @@ impl LayoutEditor {
             .border_1()
             .border_color(border)
             .bg(theme.background.opacity(0.85))
+            .when(drop_target, |this| this.bg(accent.opacity(0.12)))
             .when(selected, |this| this.bg(accent.opacity(0.08)))
             .when(!state.open || state.minimized, |this| this.opacity(0.45))
             .cursor_move()
@@ -335,16 +371,19 @@ impl LayoutEditor {
                     // Compact windows have no header bar in game
                     .bg(if compact {
                         transparent_black()
-                    } else if selected {
+                    } else if drop_target || selected {
                         accent.opacity(0.18)
                     } else {
                         theme.muted.opacity(0.9)
                     })
                     .text_size(px(10.))
-                    .text_color(if selected {
+                    .text_color(if drop_target || selected {
                         theme.foreground
                     } else {
                         theme.muted_foreground
+                    })
+                    .when(drop_target, |this| {
+                        this.child(Icon::new(IconName::Plus).size(px(10.)))
                     })
                     .child(Icon::new(model::icon(state)).size(px(10.)))
                     .when(state.locked, |this| {

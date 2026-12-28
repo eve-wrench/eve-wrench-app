@@ -345,7 +345,7 @@ layoutEditor:
   structure: "在建筑内"
   docked: "停靠"
   showClosed: "已关闭的窗口"
-  canvasHint: "拖动窗口来移动，拖动边缘来调整大小。滚动缩放，拖动背景平移，双击背景恢复。"
+  canvasHint: "拖动窗口来移动，拖动边缘来调整大小。将窗口拖放到堆叠上即可作为标签页加入。滚动缩放，拖动背景平移，双击背景恢复。"
   open: "已打开"
   closed: "已关闭"
   noSelection: "在屏幕或列表中选择一个窗口。"

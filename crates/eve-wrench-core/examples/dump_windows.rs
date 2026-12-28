@@ -12,10 +12,7 @@ fn main() {
                     "neocom: {:?}, width {}",
                     layout.neocom.side, layout.neocom.width
                 );
-                println!(
-                    "compact default: {}",
-                    layout.compact_default
-                );
+                println!("compact default: {}", layout.compact_default);
                 for w in &layout.windows {
                     let rect = w
                         .rect

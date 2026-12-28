@@ -292,7 +292,12 @@ fn update_section(
 
 // Rewrites a property map wholesale, stamping it only when it differs from
 // what's in the file; entries missing from `desired` are removed.
-fn replace_section(windows: &mut Map<String, Value>, key: &str, now: &str, desired: Map<String, Value>) {
+fn replace_section(
+    windows: &mut Map<String, Value>,
+    key: &str,
+    now: &str,
+    desired: Map<String, Value>,
+) {
     let existing = section(windows, key).cloned().unwrap_or_default();
     if desired != existing {
         windows.insert(key.to_string(), json!({"tuple": [now, desired]}));
@@ -311,7 +316,7 @@ fn layout_into_settings(root: &mut Value, layout: &[WindowState], now: &str) -> 
     update_section(
         windows,
         RECTS_KEY,
-        &now,
+        now,
         layout.iter().filter_map(|w| {
             let r = w.rect?;
             Some((
@@ -327,7 +332,7 @@ fn layout_into_settings(root: &mut Value, layout: &[WindowState], now: &str) -> 
         update_section(
             windows,
             flag.key(),
-            &now,
+            now,
             layout
                 .iter()
                 .filter(|w| flag.get(w) || stored.contains_key(&w.key))
@@ -338,7 +343,7 @@ fn layout_into_settings(root: &mut Value, layout: &[WindowState], now: &str) -> 
         update_section(
             windows,
             style.key(),
-            &now,
+            now,
             layout
                 .iter()
                 .filter_map(|w| Some((w.key.clone(), json!(style.get(w)?)))),
@@ -352,7 +357,7 @@ fn layout_into_settings(root: &mut Value, layout: &[WindowState], now: &str) -> 
         .filter_map(|w| w.stack.as_ref().map(|s| (w.key.clone(), json!(s.clone()))))
         .collect();
     if !stacks.is_empty() || section(windows, STACKS_KEY).is_some() {
-        replace_section(windows, STACKS_KEY, &now, stacks);
+        replace_section(windows, STACKS_KEY, now, stacks);
     }
     Ok(())
 }
@@ -378,7 +383,9 @@ fn neocom_from_settings(root: &Value) -> Neocom {
 // Neocom side and width under ui, stamped only when they change; "Left" is
 // written as the client's default TOLEFT value.
 fn neocom_into_settings(root: &mut Value, neocom: Neocom, now: &str) {
-    let Some(obj) = root.as_object_mut() else { return };
+    let Some(obj) = root.as_object_mut() else {
+        return;
+    };
     let Some(ui) = obj
         .entry(UI_KEY.to_string())
         .or_insert_with(|| json!({}))
@@ -403,7 +410,10 @@ fn neocom_into_settings(root: &mut Value, neocom: Neocom, now: &str) {
         ui.insert(NEOCOM_ALIGN_KEY.to_string(), json!({"tuple": [now, align]}));
     }
     if neocom.width != width_stored {
-        ui.insert(NEOCOM_WIDTH_KEY.to_string(), json!({"tuple": [now, neocom.width]}));
+        ui.insert(
+            NEOCOM_WIDTH_KEY.to_string(),
+            json!({"tuple": [now, neocom.width]}),
+        );
     }
 }
 
@@ -540,7 +550,11 @@ mod tests {
         layout_into_settings(&mut root, &layout, "long:2").unwrap();
         let stacks = section(root[WINDOWS_KEY].as_object().unwrap(), STACKS_KEY).unwrap();
         assert!(!stacks.contains_key("utf8:chatchannel_fleet"));
-        assert!(layout_from_settings(&root).iter().all(|w| w.stack.is_none()));
+        assert!(
+            layout_from_settings(&root)
+                .iter()
+                .all(|w| w.stack.is_none())
+        );
 
         // Stack it back under the same stack
         let mut layout = layout_from_settings(&root);
@@ -601,7 +615,10 @@ mod tests {
         let mut layout = read_window_layout(&path).unwrap();
         assert_eq!(layout.neocom, Neocom::default());
         layout.windows[0].open = false;
-        layout.neocom = Neocom { side: NeocomSide::Right, width: 60 };
+        layout.neocom = Neocom {
+            side: NeocomSide::Right,
+            width: 60,
+        };
         write_window_layout(&path, &layout.windows, layout.neocom, false).unwrap();
         assert_eq!(read_window_layout(&path).unwrap(), layout);
 

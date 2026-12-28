@@ -345,7 +345,7 @@ layoutEditor:
   structure: "In structure"
   docked: "Docked"
   showClosed: "Closed windows"
-  canvasHint: "Drag a window to move it and its edges to resize it. Scroll to zoom, drag the background to pan, double-click it to fit."
+  canvasHint: "Drag a window to move it and its edges to resize it. Drop a window onto a stack to add it as a tab. Scroll to zoom, drag the background to pan, double-click it to fit."
   open: "Open"
   closed: "Closed"
   noSelection: "Select a window on the screen or in the list."

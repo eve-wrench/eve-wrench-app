@@ -120,9 +120,7 @@ pub fn members<'a>(windows: &'a [WindowState], stack: &str) -> Vec<&'a WindowSta
 pub fn joinable_stacks<'a>(windows: &'a [WindowState], key: &str) -> Vec<&'a WindowState> {
     windows
         .iter()
-        .filter(|w| {
-            w.key != key && w.is_stack() && !members(windows, &w.key).is_empty()
-        })
+        .filter(|w| w.key != key && w.is_stack() && !members(windows, &w.key).is_empty())
         .collect()
 }
 
@@ -139,10 +137,7 @@ pub fn next_stack_id(windows: &[WindowState]) -> String {
 // Puts a window into a stack; tabs sit on the stack's rect, as the client
 // keeps them.
 pub fn stack_window(windows: &mut [WindowState], key: &str, stack: &str) {
-    let stack_rect = windows
-        .iter()
-        .find(|w| w.key == stack)
-        .and_then(|w| w.rect);
+    let stack_rect = windows.iter().find(|w| w.key == stack).and_then(|w| w.rect);
     for window in windows.iter_mut() {
         if window.key == key {
             window.stack = Some(stack.to_string());
@@ -667,7 +662,10 @@ mod tests {
         assert_eq!(windows[2].rect, Some(rect(50, 60, 300, 200)));
         stack_window(&mut windows, "bytes:chatchannel_fleet", "bytes:548");
         assert_eq!(windows[3].rect, Some(rect(10, 10, 200, 100)));
-        assert_eq!(joinable_stacks(&windows, "bytes:chatchannel_fleet").len(), 1);
+        assert_eq!(
+            joinable_stacks(&windows, "bytes:chatchannel_fleet").len(),
+            1
+        );
         // Out of the stack again
         unstack_window(&mut windows, "bytes:chatchannel_fleet");
         assert!(windows[3].stack.is_none());
