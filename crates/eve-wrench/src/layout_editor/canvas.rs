@@ -161,11 +161,17 @@ impl LayoutEditor {
         }
     }
 
-    // Station-only windows are left out in space, inflight ones when docked.
+    // Station-only windows are left out in space, inflight ones docked, and
+    // both of those out at structures.
     pub(super) fn in_location(&self, window: &WindowState) -> bool {
         match self.location {
-            Location::InSpace => !model::docked_only(window),
-            Location::Docked => !model::space_only(window),
+            Location::InSpace => {
+                !model::station_only(window) && !model::structure_only(window)
+            }
+            Location::Structure => {
+                !model::space_only(window) && !model::station_only(window)
+            }
+            Location::Docked => !model::space_only(window) && !model::structure_only(window),
         }
     }
 
@@ -499,21 +505,23 @@ impl LayoutEditor {
                     "location",
                     [
                         t!("layoutEditor.inSpace").to_string(),
+                        t!("layoutEditor.structure").to_string(),
                         t!("layoutEditor.docked").to_string(),
                     ],
                     Some(match self.location {
                         Location::InSpace => 0,
-                        Location::Docked => 1,
+                        Location::Structure => 1,
+                        Location::Docked => 2,
                     }),
                     {
                         let editor = cx.entity().downgrade();
                         move |i, _, cx| {
                             editor
                                 .update(cx, |this, cx| {
-                                    this.location = if i == 0 {
-                                        Location::InSpace
-                                    } else {
-                                        Location::Docked
+                                    this.location = match i {
+                                        0 => Location::InSpace,
+                                        1 => Location::Structure,
+                                        _ => Location::Docked,
                                     };
                                     cx.notify();
                                 })
@@ -523,7 +531,7 @@ impl LayoutEditor {
                     cx,
                 )
                 .flex_none()
-                .w(px(150.)),
+                .w(px(220.)),
             )
             .child(div().w(px(1.)).h_4().mx_1().bg(chrome_border))
             .child(

@@ -1,5 +1,6 @@
-use eve_wrench_core::window_layout::WindowState;
+use eve_wrench_core::window_layout::{NeocomSide, WindowState};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
@@ -193,6 +194,7 @@ impl LayoutEditor {
                                 ),
                         )
                     })
+                    .child(self.render_stack_section(&window, cx))
                     .child(
                         v_flex()
                             .px_4()
@@ -285,5 +287,169 @@ impl LayoutEditor {
             .border_color(border)
             .overflow_y_scroll()
             .child(content)
+            .child(self.render_neocom_section(cx))
+    }
+
+    // Stack membership controls for the selected window.
+    fn render_stack_section(
+        &self,
+        window: &WindowState,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let key = window.key.clone();
+        let section = if window.is_stack() {
+            let stack_key = window.key.clone();
+            Button::new("ungroup-stack")
+                .outline()
+                .small()
+                .label(t!("layoutEditor.ungroupStack").to_string())
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.ungroup(stack_key.clone(), window, cx);
+                }))                .into_any_element()
+        } else if let Some(parent) = window
+            .stack
+            .as_ref()
+            .and_then(|stack| self.windows.iter().find(|w| &w.key == stack))
+        {
+            let name = model::display_name(parent, &self.windows);
+            v_flex()
+                .gap_1p5()
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(t!("layoutEditor.inStack", name = name).to_string()),
+                )
+                .child(
+                    Button::new("remove-from-stack")
+                        .outline()
+                        .small()
+                        .label(t!("layoutEditor.removeFromStack").to_string())
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.unstack_from(key.clone(), window, cx);
+                        })),
+                )
+                .into_any_element()
+        } else {
+            let stacks = model::joinable_stacks(&self.windows, &window.key);
+            let new_stack_key = key.clone();
+            v_flex()
+                .gap_1()
+                .when(stacks.is_empty(), |this| {
+                    this.child(
+                        div()
+                            .text_sm()
+                            .text_color(muted)
+                            .child(t!("layoutEditor.noStacks").to_string()),
+                    )
+                })
+                .children(stacks.iter().map(|stack| {
+                    let stack_key = stack.key.clone();
+                    let label = model::display_name(stack, &self.windows);
+                    let key = key.clone();
+                    Button::new(SharedString::from(format!("join-{}", stack.id())))
+                        .outline()
+                        .small()
+                        .label(label)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.stack_to(key.clone(), stack_key.clone(), window, cx);
+                        }))
+                }))
+                .child(
+                    Button::new("new-stack")
+                        .outline()
+                        .small()
+                        .label(t!("layoutEditor.newStack").to_string())
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.new_stack_from(new_stack_key.clone(), window, cx);
+                        })),
+                )
+                .into_any_element()
+        };
+        v_flex()
+            .px_4()
+            .gap_1()
+            .child(ui::section_divider(
+                t!("layoutEditor.stackSection").to_string(),
+                None,
+                cx,
+            ))
+            .child(section)
+    }
+
+    // The Neocom panel: side and width, applied to the layout on save.
+    fn render_neocom_section(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        v_flex()
+            .px_4()
+            .pt_4()
+            .pb_3()
+            .gap_2()
+            .child(ui::section_divider(
+                t!("layoutEditor.neocom").to_string(),
+                None,
+                cx,
+            ))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .w(px(52.))
+                            .text_xs()
+                            .text_color(muted)
+                            .child(t!("layoutEditor.neocomSide").to_string()),
+                    )
+                    .child(
+                        ui::segmented(
+                            "neocom-side",
+                            [
+                                t!("layoutEditor.neocomLeft").to_string(),
+                                t!("layoutEditor.neocomRight").to_string(),
+                            ],
+                            Some(match self.neocom.side {
+                                NeocomSide::Left => 0,
+                                NeocomSide::Right => 1,
+                            }),
+                            {
+                                let editor = cx.entity().downgrade();
+                                move |i, _, cx| {
+                                    editor
+                                        .update(cx, |this, cx| {
+                                            let side = if i == 0 {
+                                                NeocomSide::Left
+                                            } else {
+                                                NeocomSide::Right
+                                            };
+                                            if this.neocom.side != side {
+                                                this.neocom.side = side;
+                                                cx.notify();
+                                            }
+                                        })
+                                        .ok();
+                                }
+                            },
+                            cx,
+                        )
+                        .flex_1(),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .w(px(52.))
+                            .text_xs()
+                            .text_color(muted)
+                            .child(t!("layoutEditor.neocomWidth").to_string()),
+                    )
+                    .child(
+                        div()
+                            .w(px(80.))
+                            .child(Input::new(&self.neocom_width_input).small()),
+                    ),
+            )
     }
 }
