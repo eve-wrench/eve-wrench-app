@@ -27,17 +27,20 @@ use crate::ui;
 
 pub fn open(cx: &mut App) {
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(size(px(1000.), px(700.)), cx)),
+        window_bounds: Some(WindowBounds::centered(None, size(px(1000.), px(700.)), cx)),
         window_min_size: Some(size(px(1000.), px(600.))),
         app_id: Some("eve-wrench".into()),
         window_decorations: cfg!(target_os = "linux").then_some(WindowDecorations::Client),
         ..TitleBar::window_options()
     };
-    gpui_kit::open_window(options, cx, |window, cx| {
+    let opened = gpui_kit::open_window(options, cx, |window, cx| {
         window.set_window_title("EVE Wrench");
         cx.new(|cx| MainView::new(window, cx))
+    });
+    cx.spawn(async move |_| {
+        opened.await.expect("failed to open the main window");
     })
-    .expect("failed to open the main window");
+    .detach();
 }
 
 #[derive(Clone, PartialEq)]

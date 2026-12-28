@@ -31,7 +31,8 @@ fn main() {
         .run(|cx| {
             gpui_kit::init(cx);
 
-            cx.bind_keys([KeyBinding::new("secondary-q", Quit, None)]);
+            let quit = ui::key_binding("secondary-q", Quit, None, cx);
+            cx.bind_keys([quit]);
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.set_menus(vec![
                 Menu::new("EVE Wrench").items([MenuItem::action("Quit EVE Wrench", Quit)]),

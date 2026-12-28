@@ -10,10 +10,9 @@ license.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 dirs.workspace = true
-base64 = "0.22"
+base64 = "0.23"
 blue-marshal = "1.0.1"
-filetime = "0.2.26"
 flate2 = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 ureq = { version = "3", features = ["json"] }
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }

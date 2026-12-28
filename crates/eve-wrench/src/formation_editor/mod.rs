@@ -32,17 +32,21 @@ actions!(formation_editor, [Undo, Redo, Save]);
 const KEY_CONTEXT: &str = "FormationEditor";
 
 pub fn init(cx: &mut App) {
-    cx.bind_keys([
-        KeyBinding::new("secondary-z", Undo, Some(KEY_CONTEXT)),
-        KeyBinding::new("secondary-shift-z", Redo, Some(KEY_CONTEXT)),
+    let bindings = [
+        crate::ui::key_binding("secondary-z", Undo, Some(KEY_CONTEXT), cx),
+        crate::ui::key_binding("secondary-shift-z", Redo, Some(KEY_CONTEXT), cx),
         KeyBinding::new("ctrl-y", Redo, Some(KEY_CONTEXT)),
-        KeyBinding::new("secondary-s", Save, Some(KEY_CONTEXT)),
-    ]);
+        crate::ui::key_binding("secondary-s", Save, Some(KEY_CONTEXT), cx),
+    ];
+    cx.bind_keys(bindings);
 }
 
 // One editor window per settings file; opening it again focuses the window.
 pub fn open(path: String, name: String, cx: &mut App) {
     let store = Store::global(cx);
+    if store.read(cx).is_editor_opening(&path) {
+        return;
+    }
     if let Some(window) = store.read(cx).editor_window(&path)
         && window
             .update(cx, |_, window, _| window.activate_window())
@@ -52,7 +56,7 @@ pub fn open(path: String, name: String, cx: &mut App) {
     }
 
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(size(px(1280.), px(800.)), cx)),
+        window_bounds: Some(WindowBounds::centered(None, size(px(1280.), px(800.)), cx)),
         window_min_size: Some(size(px(1040.), px(640.))),
         app_id: Some("eve-wrench".into()),
         window_decorations: cfg!(target_os = "linux").then_some(WindowDecorations::Client),
@@ -62,9 +66,7 @@ pub fn open(path: String, name: String, cx: &mut App) {
     let opened = gpui_kit::open_window(options, cx, move |window, cx| {
         cx.new(|cx| FormationEditor::new(PathBuf::from(editor_path), name, window, cx))
     });
-    if let Ok((window, _)) = opened {
-        store.update(cx, |store, _| store.register_editor_window(path, window));
-    }
+    store.update(cx, |store, cx| store.track_editor_window(path, opened, cx));
 }
 
 enum LoadState {

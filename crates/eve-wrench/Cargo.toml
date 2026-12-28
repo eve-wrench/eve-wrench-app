@@ -12,7 +12,7 @@ eve-wrench-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 dirs.workspace = true
-gpui-kit = "0.7"
+gpui-kit = "1"
 rust-i18n = "4"
 cargo-packager-updater = "0.2"
 env_logger = { version = "0.11", default-features = false, features = ["auto-color"] }
