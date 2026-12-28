@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -25,6 +25,8 @@ pub struct Store {
     loading: bool,
     _load: Option<Task<()>>,
     editor_windows: HashMap<String, AnyWindowHandle>,
+    // Windows open asynchronously; a second click must not open the file twice
+    opening_editors: HashSet<String>,
 }
 
 struct GlobalStore(Entity<Store>);
@@ -48,6 +50,7 @@ impl Store {
                 loading: false,
                 _load: None,
                 editor_windows: HashMap::new(),
+                opening_editors: HashSet::new(),
             };
             store.reload(cx);
             store
@@ -179,7 +182,30 @@ impl Store {
         self.editor_windows.get(path).copied()
     }
 
-    pub fn register_editor_window(&mut self, path: String, window: AnyWindowHandle) {
-        self.editor_windows.insert(path, window);
+    pub fn is_editor_opening(&self, path: &str) -> bool {
+        self.opening_editors.contains(path)
+    }
+
+    pub fn track_editor_window<V: 'static>(
+        &mut self,
+        path: String,
+        opened: Task<Result<(AnyWindowHandle, Entity<V>)>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.opening_editors.insert(path.clone());
+        cx.spawn(async move |this, cx| {
+            let opened = opened.await;
+            this.update(cx, |store, _| {
+                store.opening_editors.remove(&path);
+                match opened {
+                    Ok((window, _)) => {
+                        store.editor_windows.insert(path, window);
+                    }
+                    Err(error) => log::error!("Failed to open the editor window: {error}"),
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 }

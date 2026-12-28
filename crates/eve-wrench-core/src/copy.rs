@@ -250,7 +250,7 @@ pub fn copy_settings_selective(
     backup: bool,
 ) -> Result<usize, String> {
     let (source_json, _) = load_settings_json(source)?;
-    let now = filetime::FileTime::now();
+    let now = std::fs::FileTimes::new().set_modified(std::time::SystemTime::now());
     let mut success_count = 0;
 
     for target in targets.iter().map(Path::new) {
@@ -273,7 +273,7 @@ pub fn copy_settings_selective(
             continue;
         }
         if std::fs::write(target, bytes).is_ok() {
-            let _ = filetime::set_file_mtime(target, now);
+            let _ = std::fs::set_times(target, now);
             success_count += 1;
         }
     }

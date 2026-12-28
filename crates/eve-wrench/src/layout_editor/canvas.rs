@@ -658,7 +658,7 @@ impl LayoutEditor {
                     });
                 }),
             )
-            .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, window, cx| {
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
                 let dy = f32::from(event.delta.pixel_delta(window.line_height()).y);
                 this.zoom_at((dy * 0.004).exp(), event.position, cx);
             }))

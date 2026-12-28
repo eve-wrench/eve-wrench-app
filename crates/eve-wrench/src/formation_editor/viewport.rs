@@ -295,7 +295,7 @@ impl FormationEditor {
             })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_viewport_down))
             .on_mouse_move(cx.listener(Self::on_viewport_hover))
-            .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, window, cx| {
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
                 let dy = f64::from(f32::from(event.delta.pixel_delta(window.line_height()).y));
                 this.camera.zoom_by((dy * 0.004).exp());
                 cx.notify();

@@ -305,7 +305,7 @@ impl MainView {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.browser_scroll)
-                    .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
+                    .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                     .child(content),
             )
             .children(pinned)

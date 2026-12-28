@@ -57,7 +57,7 @@ pub fn copy_settings(source: &Path, targets: &[String]) -> Result<usize, String>
         return Err("Source file not found".into());
     }
 
-    let now = filetime::FileTime::now();
+    let now = fs::FileTimes::new().set_modified(std::time::SystemTime::now());
     Ok(targets
         .iter()
         .map(Path::new)
@@ -65,7 +65,7 @@ pub fn copy_settings(source: &Path, targets: &[String]) -> Result<usize, String>
         .filter(|dest| {
             let copied = fs::copy(source, dest).is_ok();
             if copied {
-                let _ = filetime::set_file_mtime(dest, now);
+                let _ = fs::set_times(dest, now);
             }
             copied
         })

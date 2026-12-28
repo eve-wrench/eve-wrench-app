@@ -13,7 +13,7 @@ repository = "https://github.com/eve-wrench/eve-wrench-app"
 eve-wrench-core = { path = "crates/eve-wrench-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-dirs = "6"
+dirs = "7"
 
 [profile.release]
 lto = "thin"

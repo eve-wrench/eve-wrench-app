@@ -25,6 +25,23 @@ pub trait StyleExt: Styled + Sized {
 
 impl<T: Styled> StyleExt for T {}
 
+// `KeyBinding::new` panics on `secondary-` (cmd on macOS, ctrl elsewhere);
+// only `load` resolves it.
+pub fn key_binding(
+    keystroke: &str,
+    action: impl Action,
+    context: Option<&str>,
+    cx: &App,
+) -> KeyBinding {
+    let context = context.map(|context| {
+        KeyBindingContextPredicate::parse(context)
+            .expect("valid key context")
+            .into()
+    });
+    KeyBinding::load(keystroke, Box::new(action), context, false, None, cx)
+        .expect("valid keystroke")
+}
+
 pub fn theme_mode(preference: ThemePreference) -> ThemeMode {
     match preference {
         ThemePreference::Light => ThemeMode::Light,
