@@ -290,7 +290,16 @@ fn update_section(
     }
 }
 
-fn layout_into_settings(root: &mut Value, layout: &[WindowState]) -> Result<(), String> {
+// Rewrites a property map wholesale, stamping it only when it differs from
+// what's in the file; entries missing from `desired` are removed.
+fn replace_section(windows: &mut Map<String, Value>, key: &str, now: &str, desired: Map<String, Value>) {
+    let existing = section(windows, key).cloned().unwrap_or_default();
+    if desired != existing {
+        windows.insert(key.to_string(), json!({"tuple": [now, desired]}));
+    }
+}
+
+fn layout_into_settings(root: &mut Value, layout: &[WindowState], now: &str) -> Result<(), String> {
     let windows = root
         .as_object_mut()
         .ok_or("Settings file has an unexpected structure")?
@@ -298,7 +307,6 @@ fn layout_into_settings(root: &mut Value, layout: &[WindowState]) -> Result<(), 
         .or_insert_with(|| json!({}))
         .as_object_mut()
         .ok_or("Settings 'windows' section has an unexpected structure")?;
-    let now = format!("long:{}", filetime_now());
 
     update_section(
         windows,
@@ -336,6 +344,16 @@ fn layout_into_settings(root: &mut Value, layout: &[WindowState]) -> Result<(), 
                 .filter_map(|w| Some((w.key.clone(), json!(style.get(w)?)))),
         );
     }
+    // Stacks are written wholesale when they differ, so that tabs removed
+    // from a stack actually leave the map. Don't create an empty map in a
+    // file that never had one.
+    let stacks: Map<String, Value> = layout
+        .iter()
+        .filter_map(|w| w.stack.as_ref().map(|s| (w.key.clone(), json!(s.clone()))))
+        .collect();
+    if !stacks.is_empty() || section(windows, STACKS_KEY).is_some() {
+        replace_section(windows, STACKS_KEY, &now, stacks);
+    }
     Ok(())
 }
 
@@ -354,6 +372,38 @@ fn neocom_from_settings(root: &Value) -> Neocom {
             NeocomSide::Left
         },
         width: setting(NEOCOM_WIDTH_KEY).unwrap_or(NEOCOM_DEFAULT_WIDTH),
+    }
+}
+
+// Neocom side and width under ui, stamped only when they change; "Left" is
+// written as the client's default TOLEFT value.
+fn neocom_into_settings(root: &mut Value, neocom: Neocom, now: &str) {
+    let Some(obj) = root.as_object_mut() else { return };
+    let Some(ui) = obj
+        .entry(UI_KEY.to_string())
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+    else {
+        return;
+    };
+    let current = |key: &str, default: i64| {
+        ui.get(key)
+            .and_then(|v| v.get("tuple"))
+            .and_then(|t| t.get(1))
+            .and_then(number)
+            .unwrap_or(default)
+    };
+    let align_stored = current(NEOCOM_ALIGN_KEY, 0);
+    let width_stored = current(NEOCOM_WIDTH_KEY, NEOCOM_DEFAULT_WIDTH);
+    let align = match neocom.side {
+        NeocomSide::Right => ALIGN_RIGHT,
+        NeocomSide::Left => 0,
+    };
+    if align != align_stored {
+        ui.insert(NEOCOM_ALIGN_KEY.to_string(), json!({"tuple": [now, align]}));
+    }
+    if neocom.width != width_stored {
+        ui.insert(NEOCOM_WIDTH_KEY.to_string(), json!({"tuple": [now, neocom.width]}));
     }
 }
 
@@ -377,6 +427,7 @@ pub fn read_window_layout(path: &Path) -> Result<WindowLayout, String> {
 pub fn write_window_layout(
     path: &Path,
     layout: &[WindowState],
+    neocom: Neocom,
     backup: bool,
 ) -> Result<(), String> {
     if !path.exists() {
@@ -387,7 +438,9 @@ pub fn write_window_layout(
     }
 
     let (mut json, had_crc) = load_settings_json(path)?;
-    layout_into_settings(&mut json, layout)?;
+    let now = format!("long:{}", filetime_now());
+    layout_into_settings(&mut json, layout, &now)?;
+    neocom_into_settings(&mut json, neocom, &now);
     let bytes = encode_settings_json(&json, had_crc)?;
     fs::write(path, bytes).map_err(|e| format!("Failed to write settings file: {}", e))
 }
@@ -451,7 +504,7 @@ mod tests {
                 window.compact = Some(true);
             }
         }
-        layout_into_settings(&mut root, &layout).unwrap();
+        layout_into_settings(&mut root, &layout, "long:2").unwrap();
 
         let windows = root[WINDOWS_KEY].as_object().unwrap();
         let rects = section(windows, RECTS_KEY).unwrap();
@@ -472,6 +525,36 @@ mod tests {
         assert_eq!(windows[OPEN_KEY]["tuple"][0], json!("long:1"));
         assert_eq!(windows["bytes:__version__"]["tuple"][1], json!(1));
         assert_eq!(layout_from_settings(&root), layout);
+    }
+
+    #[test]
+    fn writes_stack_changes_wholesale() {
+        let mut root = settings();
+        // Unstack the fleet chat: it must leave the map entirely
+        let mut layout = layout_from_settings(&root);
+        for window in &mut layout {
+            if window.id() == "chatchannel_fleet" {
+                window.stack = None;
+            }
+        }
+        layout_into_settings(&mut root, &layout, "long:2").unwrap();
+        let stacks = section(root[WINDOWS_KEY].as_object().unwrap(), STACKS_KEY).unwrap();
+        assert!(!stacks.contains_key("utf8:chatchannel_fleet"));
+        assert!(layout_from_settings(&root).iter().all(|w| w.stack.is_none()));
+
+        // Stack it back under the same stack
+        let mut layout = layout_from_settings(&root);
+        for window in &mut layout {
+            if window.id() == "chatchannel_fleet" {
+                window.stack = Some("bytes:548".into());
+            }
+        }
+        layout_into_settings(&mut root, &layout, "long:3").unwrap();
+        let fleet = layout_from_settings(&root)
+            .into_iter()
+            .find(|w| w.id() == "chatchannel_fleet")
+            .unwrap();
+        assert_eq!(fleet.stack.as_deref(), Some("bytes:548"));
     }
 
     #[test]
@@ -518,7 +601,8 @@ mod tests {
         let mut layout = read_window_layout(&path).unwrap();
         assert_eq!(layout.neocom, Neocom::default());
         layout.windows[0].open = false;
-        write_window_layout(&path, &layout.windows, false).unwrap();
+        layout.neocom = Neocom { side: NeocomSide::Right, width: 60 };
+        write_window_layout(&path, &layout.windows, layout.neocom, false).unwrap();
         assert_eq!(read_window_layout(&path).unwrap(), layout);
 
         fs::remove_dir_all(&dir).ok();
