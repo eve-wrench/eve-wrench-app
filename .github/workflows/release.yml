@@ -103,6 +103,16 @@ jobs:
           # GitHub release is flagged accordingly and stable users aren't notified.
           if [[ "$version" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
 
+      # cargo-packager makes its AppRun executable for the owner only, which
+      # appimagetool rejects. It keeps a copy that is already in its cache.
+      - name: Fetch AppRun
+        if: startsWith(matrix.platform, 'ubuntu')
+        run: |
+          dir="$HOME/.cache/.cargo-packager/AppImage"
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$dir/AppRun-x86_64" https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          chmod 755 "$dir/AppRun-x86_64"
+
       # The target env makes the packager's own `cargo build` hook build for it too
       # Auto-updates are enabled once the repository has the UPDATER_PUBKEY
       # variable and the UPDATER_PRIVATE_KEY (+ _PASSWORD) secrets; the public
