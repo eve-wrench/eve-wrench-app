@@ -487,7 +487,7 @@ impl LayoutEditor {
             .justify_center()
             .gap_1()
             .p_0p5()
-            .pl_2()
+            .px_2()
             .rounded(px(8.))
             .border_1()
             .border_color(chrome_border)
