@@ -1,12 +1,12 @@
-// Works around a platform crash on macOS 26/27: when a window is torn down,
-// AppKit's display-cycle flush runs `-[_NSTouchBarFinderObservation
-// invalidate]`, which removes a KVO observer for the key path
-// "nextResponder" that is no longer registered — the uncaught NSException
-// aborts the whole process. A known issue in the UI stack
-// (longbridge/gpui-kit#3192); winit fixed it by wrapping the private method
-// in an exception catcher (storytold/winit#71) — the observation is being
-// torn down anyway, so swallowing the exception is safe.
-// Same here: at startup the IMP is replaced with an @try/@catch wrapper.
+// Works around a crash when a window closes while macOS has a Touch Bar (real
+// or mirrored). AccessKit's SubclassingAdapter, which GPUI uses, swaps the
+// class of the window's content view and restores it on close. That wipes the
+// KVO registration AppKit's Touch Bar finder made on the view in between, so
+// its later `-[_NSTouchBarFinderObservation invalidate]` throws and aborts the
+// app. The observation is going away anyway, so the exception is caught here.
+//
+// Remove this once gpui-kit ships a GPUI with the actual fix:
+// https://github.com/zed-industries/zed/pull/65186
 
 use objc2::exception::catch;
 use objc2::ffi::{class_getInstanceMethod, method_getImplementation, method_setImplementation};
