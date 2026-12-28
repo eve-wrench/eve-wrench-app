@@ -258,7 +258,7 @@ impl LayoutEditor {
                     .windows
                     .iter()
                     .find(|w| w.key == drag.key)
-                    .map_or(false, |w| w.is_stack());
+                    .is_some_and(|w| w.is_stack());
                 if stacked {
                     model::merge_stacks(&mut self.windows, &drag.key, &stack_key);
                 } else {
@@ -286,16 +286,14 @@ impl LayoutEditor {
             .round() as i64;
         let y = ((f32::from(position.y - origin.y) - f32::from(mapping.offset.y)) / mapping.scale)
             .round() as i64;
-        let found = self
-            .visible()
+        self.visible()
             .filter(|w| w.is_stack() && w.key != drag.key)
             .find(|w| {
                 w.rect.is_some_and(|r| {
                     x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
                 })
             })
-            .map(|w| w.key.clone());
-        found
+            .map(|w| w.key.clone())
     }
 
     // Open windows on the canvas, plus closed ones when they're shown.
