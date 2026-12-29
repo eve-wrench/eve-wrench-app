@@ -283,6 +283,8 @@ impl LayoutEditor {
             if drag.before.windows != self.windows {
                 self.history.record(drag.before, None);
             }
+            // A stacked window took over the stack's rect
+            self.sync_rect_inputs(window, cx);
         }
         cx.notify();
     }

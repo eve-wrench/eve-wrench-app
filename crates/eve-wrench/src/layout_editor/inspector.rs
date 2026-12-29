@@ -152,7 +152,7 @@ impl LayoutEditor {
         h_flex()
             .id(SharedString::from(format!("list-{}", window.key)))
             .ml_4()
-            .pl_3()
+            .px_3()
             .border_l_1()
             .border_color(theme.border.opacity(0.5))
             .gap_2()

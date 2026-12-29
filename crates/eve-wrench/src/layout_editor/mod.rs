@@ -209,6 +209,11 @@ impl LayoutEditor {
             &neocom_width_input,
             window,
             move |this, input, event, window, cx| {
+                // Leaving the field drops whatever wasn't accepted
+                if let InputEvent::Blur = event {
+                    let width = this.neocom.width.to_string();
+                    input.update(cx, |input, cx| input.set_value(width, window, cx));
+                }
                 // The client's default is 48. Out of range numbers are
                 // mostly half-typed ones, so they're ignored, not clamped.
                 if let InputEvent::Change = event
