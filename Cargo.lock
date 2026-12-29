@@ -1709,7 +1709,7 @@ dependencies = [
 
 [[package]]
 name = "eve-wrench"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "cargo-packager-updater",
  "dirs 7.0.0",
@@ -1726,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "eve-wrench-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.23.1",
  "blue-marshal",
