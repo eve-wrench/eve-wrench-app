@@ -62,28 +62,46 @@ impl Desktop {
     }
 }
 
-// Windows that only exist while docked.
-const DOCKED_ONLY: [&str; 6] = [
-    "lobbyWnd",
+// Windows that only exist in an NPC station.
+const STATION_ONLY: [&str; 5] = [
     "repairshop",
     "tradeWnd",
-    "InventoryStructure",
     "StationItems",
     "StationShips",
+    "InventoryStation",
 ];
 
+// Windows that only exist docked at an Upwell structure.
+const STRUCTURE_ONLY: [&str; 1] = ["InventoryStructure"];
+
+// The docked services window exists at both stations and structures; the
+// client reuses the same window id for both.
+const DOCKED_BOTH: [&str; 1] = ["lobbyWnd"];
+
 // Windows from the client's inflight UI, which only show in space.
-const SPACE_ONLY: [&str; 5] = [
+const SPACE_ONLY: [&str; 6] = [
     "droneview",
     "selecteditemview",
     "probeScannerWindow",
     "directionalScannerWindow",
     "MoonScanner",
+    "InventorySpace",
 ];
 
+pub fn station_only(window: &WindowState) -> bool {
+    let id = window.id();
+    STATION_ONLY.contains(&id) || id.starts_with("InventoryStation")
+}
+
+pub fn structure_only(window: &WindowState) -> bool {
+    STRUCTURE_ONLY.contains(&window.id())
+}
+
+// Anything that never shows in space: the two tables above plus the shared
+// docked services window.
 pub fn docked_only(window: &WindowState) -> bool {
     let id = window.id();
-    DOCKED_ONLY.contains(&id) || id.starts_with("InventoryStation")
+    station_only(window) || structure_only(window) || DOCKED_BOTH.contains(&id)
 }
 
 pub fn space_only(window: &WindowState) -> bool {
@@ -96,6 +114,71 @@ pub fn members<'a>(windows: &'a [WindowState], stack: &str) -> Vec<&'a WindowSta
         .iter()
         .filter(|w| w.stack.as_deref() == Some(stack))
         .collect()
+}
+
+// Stacks a window could join, in list order.
+pub fn joinable_stacks<'a>(windows: &'a [WindowState], key: &str) -> Vec<&'a WindowState> {
+    windows
+        .iter()
+        .filter(|w| w.key != key && w.is_stack() && !members(windows, &w.key).is_empty())
+        .collect()
+}
+
+// A fresh numeric stack id the client hasn't used yet.
+pub fn next_stack_id(windows: &[WindowState]) -> String {
+    let max = windows
+        .iter()
+        .filter_map(|w| w.id().parse::<i64>().ok())
+        .max()
+        .unwrap_or(0);
+    format!("bytes:{}", max + 1)
+}
+
+// Puts a window into a stack; tabs sit on the stack's rect, as the client
+// keeps them.
+pub fn stack_window(windows: &mut [WindowState], key: &str, stack: &str) {
+    let stack_rect = windows.iter().find(|w| w.key == stack).and_then(|w| w.rect);
+    for window in windows.iter_mut() {
+        if window.key == key {
+            window.stack = Some(stack.to_string());
+            if let Some(rect) = stack_rect {
+                window.rect = Some(rect);
+            }
+        }
+    }
+}
+
+// Takes a window out of its stack; it stays where the stack was.
+pub fn unstack_window(windows: &mut [WindowState], key: &str) {
+    for window in windows.iter_mut() {
+        if window.key == key {
+            window.stack = None;
+        }
+    }
+}
+
+// Frees every tab of a stack.
+pub fn ungroup_stack(windows: &mut [WindowState], stack: &str) {
+    for window in windows.iter_mut() {
+        if window.stack.as_deref() == Some(stack) {
+            window.stack = None;
+        }
+    }
+}
+
+// Merges one stack into another: every tab moves over and sits on the
+// target's rect. The emptied stack stays in the file as a leftover the
+// client no longer shows.
+pub fn merge_stacks(windows: &mut [WindowState], from: &str, into: &str) {
+    let target_rect = windows.iter().find(|w| w.key == into).and_then(|w| w.rect);
+    for window in windows.iter_mut() {
+        if window.stack.as_deref() == Some(from) {
+            window.stack = Some(into.to_string());
+            if let Some(rect) = target_rect {
+                window.rect = Some(rect);
+            }
+        }
+    }
 }
 
 // Windows drawn on the canvas: everything with a rect that isn't a tab inside
@@ -417,6 +500,7 @@ pub fn drag_rect(
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub windows: Vec<WindowState>,
+    pub neocom: Neocom,
     pub selected: Option<String>,
 }
 
@@ -429,6 +513,14 @@ pub fn set_rect(windows: &mut [WindowState], key: &str, rect: WindowRect) {
         if window.key == key || window.stack.as_deref() == Some(key) {
             window.rect = Some(rect);
         }
+    }
+}
+
+// Moves windows along when the Neocom changes, the way the client would show
+// the same stored rects: docked ones stay docked.
+pub fn move_neocom(windows: &mut [WindowState], from: Neocom, to: Neocom) {
+    for window in windows.iter_mut() {
+        window.rect = window.rect.map(|r| to.place(from.store(r)));
     }
 }
 
@@ -503,6 +595,30 @@ mod tests {
     }
 
     #[test]
+    fn docked_windows_follow_the_neocom() {
+        let neocom = |side, width| Neocom { side, width };
+        let left = neocom(NeocomSide::Left, 48);
+        let mut windows = vec![window("a", None), window("b", None), window("c", None)];
+        windows[0].rect = Some(rect(48, 0, 200, 100));
+        windows[1].rect = Some(rect(300, 0, 200, 100));
+        windows[2].rect = Some(rect(800, 0, 200, 100));
+        let xs = |windows: &[WindowState]| -> Vec<i64> {
+            windows.iter().map(|w| w.rect.unwrap().x).collect()
+        };
+
+        let wider = neocom(NeocomSide::Left, 60);
+        move_neocom(&mut windows, left, wider);
+        assert_eq!(xs(&windows), [60, 300, 800]);
+
+        let right = neocom(NeocomSide::Right, 60);
+        move_neocom(&mut windows, wider, right);
+        assert_eq!(xs(&windows), [0, 300, 740]);
+
+        move_neocom(&mut windows, right, left);
+        assert_eq!(xs(&windows), [48, 300, 800]);
+    }
+
+    #[test]
     fn resizes_keep_a_minimum_size() {
         let start = rect(100, 100, 200, 100);
         let edges = Edges {
@@ -551,6 +667,26 @@ mod tests {
     }
 
     #[test]
+    fn merges_stacks() {
+        let mut windows = vec![
+            window("bytes:334", None),
+            window("bytes:44", None),
+            window("bytes:chatchannel_corp", Some("bytes:334")),
+            window("bytes:chatchannel_local", Some("bytes:44")),
+        ];
+        set_rect(&mut windows, "bytes:44", rect(0, 0, 300, 200));
+        merge_stacks(&mut windows, "bytes:334", "bytes:44");
+        // Every tab moves over and sits on the target's rect
+        assert_eq!(windows[2].stack.as_deref(), Some("bytes:44"));
+        assert_eq!(windows[2].rect, Some(rect(0, 0, 300, 200)));
+        assert_eq!(windows[3].stack.as_deref(), Some("bytes:44"));
+        // The emptied stack stays in the model as a leftover
+        assert!(windows.iter().any(|w| w.key == "bytes:334"));
+        // Only the target still has tabs, so only it is joinable now
+        assert_eq!(joinable_stacks(&windows, "bytes:overview").len(), 1);
+    }
+
+    #[test]
     fn picks_the_most_common_screen() {
         let mut windows = vec![window("a", None), window("b", None), window("c", None)];
         windows[0].rect.as_mut().unwrap().screen_width = 1920;
@@ -561,11 +697,50 @@ mod tests {
     #[test]
     fn splits_windows_by_location() {
         let space = window("bytes:overview_3", None);
-        let docked = window("bytes:lobbyWnd", None);
+        // The services window works docked at both stations and structures
+        let station_services = window("bytes:lobbyWnd", None);
+        let station = window("bytes:InventoryStation", None);
+        let structure = window("bytes:InventoryStructure", None);
         let both = window("bytes:overviewsettings", None);
         assert!(space_only(&space) && !docked_only(&space));
-        assert!(docked_only(&docked) && !space_only(&docked));
+        assert!(docked_only(&station_services) && !station_only(&station_services));
+        assert!(station_only(&station) && !structure_only(&station));
+        assert!(structure_only(&structure) && !station_only(&structure));
         assert!(!space_only(&both) && !docked_only(&both));
+        // The same inventory window id per context
+        assert!(space_only(&window("bytes:InventorySpace", None)));
+        assert!(station_only(&window("bytes:InventoryStationCorp", None)));
+    }
+
+    #[test]
+    fn stack_edits() {
+        let mut windows = vec![
+            window("bytes:548", None),
+            window("bytes:44", None),
+            window("bytes:chatchannel_corp", None),
+            window("bytes:chatchannel_fleet", None),
+        ];
+        // A fresh id nobody uses yet
+        let id = next_stack_id(&windows);
+        assert_eq!(id, "bytes:549");
+        stack_window(&mut windows, "bytes:chatchannel_corp", &id);
+        assert_eq!(windows[2].stack.as_deref(), Some(id.as_str()));
+        // Tabs follow the stack's rect; stacking adopts the stack's rect
+        set_rect(&mut windows, &id, rect(50, 60, 300, 200));
+        assert_eq!(windows[2].rect, Some(rect(50, 60, 300, 200)));
+        stack_window(&mut windows, "bytes:chatchannel_fleet", "bytes:548");
+        assert_eq!(windows[3].rect, Some(rect(10, 10, 200, 100)));
+        assert_eq!(
+            joinable_stacks(&windows, "bytes:chatchannel_fleet").len(),
+            1
+        );
+        // Out of the stack again
+        unstack_window(&mut windows, "bytes:chatchannel_fleet");
+        assert!(windows[3].stack.is_none());
+        // Ungrouping frees every tab
+        stack_window(&mut windows, "bytes:chatchannel_fleet", &id);
+        ungroup_stack(&mut windows, &id);
+        assert!(windows.iter().all(|w| w.stack != Some(id.clone())));
     }
 
     #[test]

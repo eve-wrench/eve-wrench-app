@@ -291,6 +291,54 @@ pub fn section_divider(title: impl Into<SharedString>, count: Option<String>, cx
         .child(div().flex_1().h(px(1.)).bg(theme.border.opacity(0.6)))
 }
 
+// A segmented control sized to its content: equal 6 px paddings around each
+// label and no stretching, so active and inactive segments read the same.
+pub fn segmented_inline<L: Into<SharedString>>(
+    id: impl Into<ElementId>,
+    labels: impl IntoIterator<Item = L>,
+    selected: Option<usize>,
+    on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Stateful<Div> {
+    let on_select = Rc::new(on_select);
+    let theme = cx.theme();
+    let (active_bg, active_fg) = (theme.primary, theme.primary_foreground);
+    let (idle_fg, hover_fg) = (theme.muted_foreground, theme.foreground);
+
+    h_flex()
+        .id(id)
+        .flex_none()
+        .p(px(2.))
+        .gap(px(2.))
+        .rounded(px(6.))
+        .bg(theme.muted.opacity(0.7))
+        .children(labels.into_iter().enumerate().map(|(i, label)| {
+            let on_select = on_select.clone();
+            let active = selected == Some(i);
+            div()
+                .id(i)
+                .h(px(22.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .text_xs()
+                .font_medium()
+                .cursor_pointer()
+                .map(|this| {
+                    if active {
+                        this.bg(active_bg).text_color(active_fg).shadow_xs()
+                    } else {
+                        this.text_color(idle_fg)
+                            .hover(move |s| s.text_color(hover_fg))
+                    }
+                })
+                .on_click(move |_, window, cx| on_select(i, window, cx))
+                .child(label.into())
+        }))
+}
+
 // A filled accent dot with a check when selected, an empty ring otherwise.
 pub fn check_mark(selected: bool, cx: &App) -> Div {
     let accent = target_color();

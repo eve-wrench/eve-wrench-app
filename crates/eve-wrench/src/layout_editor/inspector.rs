@@ -1,5 +1,6 @@
-use eve_wrench_core::window_layout::WindowState;
+use eve_wrench_core::window_layout::{Neocom, NeocomSide, WindowState};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
@@ -18,6 +19,7 @@ impl LayoutEditor {
         let accent = ui::target_color();
         let hover = theme.muted.opacity(0.6);
         let key = window.key.clone();
+        let hover_key = window.key.clone();
         let open = window.open;
         let (fg, muted) = (theme.foreground, theme.muted_foreground);
         h_flex()
@@ -34,6 +36,16 @@ impl LayoutEditor {
                     this.hover(move |s| s.bg(hover))
                 }
             })
+            // Hovering a row highlights the window on the canvas, too
+            .on_hover(cx.listener(move |this, hovering: &bool, _, cx| {
+                let key = Some(hover_key.clone());
+                if *hovering {
+                    this.hovered = key;
+                } else if this.hovered == key {
+                    this.hovered = None;
+                }
+                cx.notify();
+            }))
             .child(
                 Icon::new(model::icon(window))
                     .small()
@@ -92,7 +104,19 @@ impl LayoutEditor {
                         Some(format!("{open}/{}", list.len())),
                         cx,
                     )))
-                    .children(list.into_iter().map(|w| self.render_list_row(w, cx))),
+                    .children(list.into_iter().flat_map(|w| {
+                        let mut rows = vec![self.render_list_row(w, cx).into_any_element()];
+                        // A stack's tabs hang under its row, so the grouping
+                        // is visible at a glance
+                        if w.is_stack() {
+                            for member in model::members(&self.windows, &w.key) {
+                                rows.push(
+                                    self.render_stack_member_row(member, cx).into_any_element(),
+                                );
+                            }
+                        }
+                        rows
+                    })),
             );
         }
 
@@ -105,6 +129,91 @@ impl LayoutEditor {
             .border_color(cx.theme().border)
             .overflow_y_scroll()
             .children(sections)
+    }
+
+    // A stack's tab: indented under its stack's row with a hairline, the
+    // click selects it (its flags are its own, its geometry is the stack's).
+    // On hover an ✕ offers taking it out of the stack.
+    fn render_stack_member_row(
+        &self,
+        window: &WindowState,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let selected = self.selected.as_deref() == Some(window.key.as_str());
+        let hovered = self.hovered.as_deref() == Some(window.key.as_str());
+        let theme = cx.theme();
+        let accent = ui::target_color();
+        let hover = theme.muted.opacity(0.6);
+        let key = window.key.clone();
+        let hover_key = window.key.clone();
+        let close_key = key.clone();
+        let open = window.open;
+        let (fg, muted) = (theme.foreground, theme.muted_foreground);
+        h_flex()
+            .id(SharedString::from(format!("list-{}", window.key)))
+            .ml_4()
+            .px_3()
+            .border_l_1()
+            .border_color(theme.border.opacity(0.5))
+            .gap_2()
+            .py_0p5()
+            .text_xs()
+            .cursor_pointer()
+            .map(|this| {
+                if selected {
+                    this.bg(accent.opacity(0.1))
+                } else {
+                    this.hover(move |s| s.bg(hover))
+                }
+            })
+            .on_hover(cx.listener(move |this, hovering: &bool, _, cx| {
+                let key = Some(hover_key.clone());
+                if *hovering {
+                    this.hovered = key;
+                } else if this.hovered == key {
+                    this.hovered = None;
+                }
+                cx.notify();
+            }))
+            .child(
+                Icon::new(model::icon(window))
+                    .xsmall()
+                    .text_color(if selected { accent } else { muted }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(if open {
+                        fg.opacity(0.85)
+                    } else {
+                        muted.opacity(0.6)
+                    })
+                    .child(model::window_name(window.id())),
+            )
+            .when(window.locked, |this| {
+                this.child(Icon::new(IconName::Lock).xsmall().text_color(muted))
+            })
+            .when(hovered, |this| {
+                this.child(
+                    Button::new("unstack-hover")
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::X)
+                        .tooltip(t!("layoutEditor.removeFromStack").to_string())
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.unstack_from(close_key.clone(), window, cx);
+                        })),
+                )
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if !open {
+                    this.show_closed = true;
+                }
+                this.select(Some(key.clone()), window, cx);
+            }))
     }
 
     fn render_flag(
@@ -193,6 +302,7 @@ impl LayoutEditor {
                                 ),
                         )
                     })
+                    .child(self.render_stack_section(&window, cx))
                     .child(
                         v_flex()
                             .px_4()
@@ -285,5 +395,176 @@ impl LayoutEditor {
             .border_color(border)
             .overflow_y_scroll()
             .child(content)
+            .child(self.render_neocom_section(cx))
+    }
+
+    // Stack membership controls for the selected window.
+    fn render_stack_section(
+        &self,
+        window: &WindowState,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let key = window.key.clone();
+        let section = if window.is_stack() {
+            let stack_key = window.key.clone();
+            Button::new("ungroup-stack")
+                .outline()
+                .small()
+                .label(t!("layoutEditor.ungroupStack").to_string())
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.ungroup(stack_key.clone(), window, cx);
+                }))
+                .into_any_element()
+        } else if let Some(parent) = window
+            .stack
+            .as_ref()
+            .and_then(|stack| self.windows.iter().find(|w| &w.key == stack))
+        {
+            let name = model::display_name(parent, &self.windows);
+            v_flex()
+                .gap_1p5()
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(t!("layoutEditor.inStack", name = name).to_string()),
+                )
+                .child(
+                    Button::new("remove-from-stack")
+                        .outline()
+                        .small()
+                        .label(t!("layoutEditor.removeFromStack").to_string())
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.unstack_from(key.clone(), window, cx);
+                        })),
+                )
+                .into_any_element()
+        } else {
+            self.render_join_stacks(window, cx).into_any_element()
+        };
+        v_flex()
+            .px_4()
+            .gap_1()
+            .child(ui::section_divider(
+                t!("layoutEditor.stackSection").to_string(),
+                None,
+                cx,
+            ))
+            .child(section)
+    }
+
+    // The stacks a free window could join, one button each, plus creating a
+    // new stack holding this window as its first tab.
+    fn render_join_stacks(&self, window: &WindowState, cx: &mut Context<Self>) -> Div {
+        let muted = cx.theme().muted_foreground;
+        let key = window.key.clone();
+        let stacks = model::joinable_stacks(&self.windows, &window.key);
+        v_flex()
+            .gap_1()
+            .when(stacks.is_empty(), |this| {
+                this.child(
+                    div()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(t!("layoutEditor.noStacks").to_string()),
+                )
+            })
+            .children(stacks.iter().map(|stack| {
+                let stack_key = stack.key.clone();
+                let label = model::display_name(stack, &self.windows);
+                let key = key.clone();
+                Button::new(SharedString::from(format!("join-{}", stack.id())))
+                    .outline()
+                    .small()
+                    .label(label)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.stack_to(key.clone(), stack_key.clone(), window, cx);
+                    }))
+            }))
+            .child(
+                Button::new("new-stack")
+                    .outline()
+                    .small()
+                    .label(t!("layoutEditor.newStack").to_string())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.new_stack_from(key.clone(), window, cx);
+                    })),
+            )
+    }
+
+    // The Neocom panel: side and width, applied to the layout on save.
+    fn render_neocom_section(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        v_flex()
+            .px_4()
+            .pt_4()
+            .pb_3()
+            .gap_2()
+            .child(ui::section_divider(
+                t!("layoutEditor.neocom").to_string(),
+                None,
+                cx,
+            ))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .w(px(52.))
+                            .text_xs()
+                            .text_color(muted)
+                            .child(t!("layoutEditor.neocomSide").to_string()),
+                    )
+                    .child(ui::segmented_inline(
+                        "neocom-side",
+                        [
+                            t!("layoutEditor.neocomLeft").to_string(),
+                            t!("layoutEditor.neocomRight").to_string(),
+                        ],
+                        Some(match self.neocom.side {
+                            NeocomSide::Left => 0,
+                            NeocomSide::Right => 1,
+                        }),
+                        {
+                            let editor = cx.entity().downgrade();
+                            move |i, window, cx| {
+                                editor
+                                    .update(cx, |this, cx| {
+                                        let side = if i == 0 {
+                                            NeocomSide::Left
+                                        } else {
+                                            NeocomSide::Right
+                                        };
+                                        if this.neocom.side != side {
+                                            let neocom = Neocom {
+                                                side,
+                                                ..this.neocom
+                                            };
+                                            this.edit(window, cx, |this| this.set_neocom(neocom));
+                                        }
+                                    })
+                                    .ok();
+                            }
+                        },
+                        cx,
+                    )),
+            )
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .w(px(52.))
+                            .text_xs()
+                            .text_color(muted)
+                            .child(t!("layoutEditor.neocomWidth").to_string()),
+                    )
+                    .child(
+                        div()
+                            .w(px(80.))
+                            .child(Input::new(&self.neocom_width_input).small()),
+                    ),
+            )
     }
 }

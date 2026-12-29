@@ -71,13 +71,17 @@ enum LoadState {
     Ready,
 }
 
-// The client uses one layout for both, but shows some windows only docked
-// and some only in space.
+// The client uses one layout for all three, but shows some windows only in
+// space, only in an NPC station and some only docked at a structure.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Location {
     InSpace,
+    Structure,
     Docked,
 }
+
+// Neocom widths the editor accepts
+const NEOCOM_WIDTHS: std::ops::RangeInclusive<i64> = 20..=400;
 
 // Rects where the client shows them, which is what the editor works on.
 fn placed(mut layout: WindowLayout) -> WindowLayout {
@@ -142,6 +146,7 @@ pub struct LayoutEditor {
     windows: Vec<WindowState>,
     saved: Vec<WindowState>,
     neocom: Neocom,
+    saved_neocom: Neocom,
     compact_default: bool,
     history: History,
     disk_changed: bool,
@@ -151,6 +156,8 @@ pub struct LayoutEditor {
     selected: Option<String>,
     hovered: Option<String>,
     drag: Option<Drag>,
+    // The stack under the cursor while a window is dragged onto it
+    drop_target: Option<String>,
     pan: Option<Pan>,
     view: View,
     canvas_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -158,6 +165,7 @@ pub struct LayoutEditor {
     show_closed: bool,
     location: Location,
     rect_inputs: [Entity<InputState>; 4],
+    neocom_width_input: Entity<InputState>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -196,6 +204,33 @@ impl LayoutEditor {
             input
         });
 
+        let neocom_width_input = cx.new(|cx| InputState::new(window, cx));
+        subscriptions.push(cx.subscribe_in(
+            &neocom_width_input,
+            window,
+            move |this, input, event, window, cx| {
+                // Leaving the field drops whatever wasn't accepted
+                if let InputEvent::Blur = event {
+                    let width = this.neocom.width.to_string();
+                    input.update(cx, |input, cx| input.set_value(width, window, cx));
+                }
+                // The client's default is 48. Out of range numbers are
+                // mostly half-typed ones, so they're ignored, not clamped.
+                if let InputEvent::Change = event
+                    && let Ok(width) = input.read(cx).value().trim().parse::<i64>()
+                    && NEOCOM_WIDTHS.contains(&width)
+                    && width != this.neocom.width
+                {
+                    let neocom = Neocom {
+                        width,
+                        ..this.neocom
+                    };
+                    this.typed_edit("neocom-width".into(), cx, |this| this.set_neocom(neocom));
+                    this.sync_rect_inputs(window, cx);
+                }
+            },
+        ));
+
         window.set_window_title(&title(&display_name));
         let mut editor = Self {
             store,
@@ -205,6 +240,7 @@ impl LayoutEditor {
             windows: Vec::new(),
             saved: Vec::new(),
             neocom: Neocom::default(),
+            saved_neocom: Neocom::default(),
             compact_default: false,
             history: History::default(),
             disk_changed: false,
@@ -213,6 +249,7 @@ impl LayoutEditor {
             selected: None,
             hovered: None,
             drag: None,
+            drop_target: None,
             pan: None,
             view: View::default(),
             canvas_bounds: Rc::new(Cell::new(Bounds::default())),
@@ -220,6 +257,7 @@ impl LayoutEditor {
             show_closed: false,
             location: Location::InSpace,
             rect_inputs,
+            neocom_width_input,
             _subscriptions: subscriptions,
         };
         editor.load(window, cx);
@@ -227,12 +265,13 @@ impl LayoutEditor {
     }
 
     fn is_dirty(&self) -> bool {
-        self.windows != self.saved
+        self.windows != self.saved || self.neocom != self.saved_neocom
     }
 
     fn snapshot(&self) -> Snapshot {
         Snapshot {
             windows: self.windows.clone(),
+            neocom: self.neocom,
             selected: self.selected.clone(),
         }
     }
@@ -249,9 +288,16 @@ impl LayoutEditor {
         let Some(mut rect) = window.rect else {
             return;
         };
-        let key = window.key.clone();
+        // A tab's geometry is the stack's: the client keeps tabs on the
+        // stack's rect, so editing one moves the whole stack
+        let key = window.stack.clone().unwrap_or_else(|| window.key.clone());
         f(&mut rect);
         model::set_rect(&mut self.windows, &key, rect);
+    }
+
+    fn set_neocom(&mut self, neocom: Neocom) {
+        model::move_neocom(&mut self.windows, self.neocom, neocom);
+        self.neocom = neocom;
     }
 
     fn update_selected(&mut self, f: impl FnOnce(&mut WindowState)) {
@@ -277,6 +323,7 @@ impl LayoutEditor {
                     Ok(layout) => {
                         let layout = placed(layout);
                         this.neocom = layout.neocom;
+                        this.saved_neocom = layout.neocom;
                         this.compact_default = layout.compact_default;
                         this.saved = layout.windows.clone();
                         this.windows = layout.windows;
@@ -316,17 +363,18 @@ impl LayoutEditor {
                 let Ok(layout) = disk.map(placed) else {
                     return;
                 };
-                this.neocom = layout.neocom;
                 this.compact_default = layout.compact_default;
-                let disk = layout.windows;
-                if disk == this.saved || !matches!(this.state, LoadState::Ready) {
+                let unchanged = layout.windows == this.saved && layout.neocom == this.saved_neocom;
+                if unchanged || !matches!(this.state, LoadState::Ready) {
                     return;
                 }
                 if this.is_dirty() {
                     this.disk_changed = true;
                 } else {
-                    this.saved = disk.clone();
-                    this.windows = disk;
+                    this.neocom = layout.neocom;
+                    this.saved_neocom = layout.neocom;
+                    this.saved = layout.windows.clone();
+                    this.windows = layout.windows;
                     this.history.clear();
                     this.after_structural_change(window, cx);
                 }
@@ -348,6 +396,13 @@ impl LayoutEditor {
     }
 
     fn sync_inputs(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_rect_inputs(window, cx);
+        let width = self.neocom.width.to_string();
+        self.neocom_width_input
+            .update(cx, |input, cx| input.set_value(width, window, cx));
+    }
+
+    fn sync_rect_inputs(&self, window: &mut Window, cx: &mut Context<Self>) {
         let rect = self.selected_window().and_then(|w| w.rect);
         for (field, input) in RectField::ALL.iter().zip(&self.rect_inputs) {
             let text = rect.map(|r| field.get(&r).to_string()).unwrap_or_default();
@@ -367,7 +422,7 @@ impl LayoutEditor {
     fn typed_edit(&mut self, key: String, cx: &mut Context<Self>, f: impl FnOnce(&mut Self)) {
         let before = self.snapshot();
         f(self);
-        if self.windows != before.windows {
+        if self.windows != before.windows || self.neocom != before.neocom {
             self.history.record(before, Some(key));
         }
         cx.notify();
@@ -382,6 +437,7 @@ impl LayoutEditor {
 
     fn restore(&mut self, snapshot: Snapshot, window: &mut Window, cx: &mut Context<Self>) {
         self.windows = snapshot.windows;
+        self.neocom = snapshot.neocom;
         self.selected = snapshot.selected;
         self.after_structural_change(window, cx);
     }
@@ -405,7 +461,59 @@ impl LayoutEditor {
     }
 
     fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.edit(window, cx, |this| this.windows = this.saved.clone());
+        self.edit(window, cx, |this| {
+            this.windows = this.saved.clone();
+            this.neocom = this.saved_neocom;
+        });
+    }
+
+    // --- stack edits -------------------------------------------------------
+
+    fn stack_to(
+        &mut self,
+        key: String,
+        stack_key: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit(window, cx, |this| {
+            model::stack_window(&mut this.windows, &key, &stack_key);
+        });
+    }
+
+    fn unstack_from(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.edit(window, cx, |this| {
+            model::unstack_window(&mut this.windows, &key);
+        });
+    }
+
+    fn ungroup(&mut self, stack_key: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.edit(window, cx, |this| {
+            model::ungroup_stack(&mut this.windows, &stack_key);
+        });
+    }
+
+    // A new stack is a fresh numeric id holding this window as its first tab.
+    fn new_stack_from(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.edit(window, cx, |this| {
+            let stack_key = model::next_stack_id(&this.windows);
+            let rect = this
+                .windows
+                .iter()
+                .find(|w| w.key == key)
+                .and_then(|w| w.rect);
+            this.windows.push(WindowState {
+                key: stack_key.clone(),
+                rect,
+                open: true,
+                locked: false,
+                minimized: false,
+                compact: None,
+                light_background: None,
+                stack: None,
+            });
+            model::stack_window(&mut this.windows, &key, &stack_key);
+        });
     }
 
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -427,7 +535,7 @@ impl LayoutEditor {
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
-                    window_layout::write_window_layout(&path, &payload, backup)
+                    window_layout::write_window_layout(&path, &payload, neocom, backup)
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
@@ -435,6 +543,7 @@ impl LayoutEditor {
                 match result {
                     Ok(()) => {
                         this.saved = shown;
+                        this.saved_neocom = neocom;
                         this.disk_changed = false;
                         ui::notify_success(
                             t!("layoutEditor.saved"),

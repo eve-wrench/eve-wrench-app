@@ -7,3 +7,4 @@
 .DS_Store
 /tools/drone-catalog/target
 /tools/dialog-catalog/target
+/crates/eve-wrench/dist
