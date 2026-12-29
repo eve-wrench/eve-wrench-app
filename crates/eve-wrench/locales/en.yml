@@ -31,6 +31,9 @@ dialog:
   applyBackup: "Apply Backup"
   applyBackupDesc: "Apply \"%{backup}\" to %{target}? This will overwrite current settings."
   apply: "Apply"
+  removeFromProfile: "Remove from Profile"
+  removeFromProfileDesc: "Remove \"%{name}\" from profile \"%{profile}\"? A backup will be kept in the Backups tab. Make sure this profile is not in use, or the client will write the settings back on logout."
+  remove: "Remove"
   exportSettings: "Export EVE Settings"
   importSettings: "Import EVE Settings"
 toast:
@@ -67,6 +70,9 @@ toast:
   backupsDeleted: "Backups deleted"
   backupsDeletedDesc: "Removed %{count} backup(s)"
   deleteFailed: "Delete failed"
+  profileEntryRemoved: "Removed from profile"
+  profileEntryRemovedDesc: "\"%{name}\" has been removed; a backup was saved to the Backups tab."
+  removeFailed: "Remove failed"
   backupRestored: "Backup restored"
   backupRestoredDesc: "\"%{name}\" has been applied"
   restoreFailed: "Restore failed"
@@ -170,6 +176,7 @@ actions:
   editWindowLayout: "Window layout"
   shareSettings: "Share settings..."
   importShared: "Import shared settings..."
+  removeFromProfile: "Remove from profile"
 formationEditor:
   share: "Share or import formations"
   copySelected: "Copy selected formation"

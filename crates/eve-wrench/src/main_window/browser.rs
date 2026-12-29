@@ -710,48 +710,58 @@ impl MainView {
                     );
 
                 let backups: Vec<BackupEntry> = data.backups_for(&entry).cloned().collect();
-                if backups.is_empty() {
-                    return menu.item(
+                let menu = if backups.is_empty() {
+                    menu.item(
                         PopupMenuItem::new(t!("actions.noBackupsAvailable").to_string())
                             .icon(IconName::RotateCcw)
                             .disabled(true),
-                    );
-                }
+                    )
+                } else {
+                    let view = view.clone();
+                    let entry = entry.clone();
+                    menu.submenu_with_icon(
+                        Some(Icon::new(IconName::RotateCcw)),
+                        t!("actions.restoreFromBackup").to_string(),
+                        window,
+                        cx,
+                        move |menu, _, _| {
+                            backups.iter().fold(
+                                menu.max_h(px(320.)).scrollable(true),
+                                |menu, backup| {
+                                    let entry = entry.clone();
+                                    let backup = backup.clone();
+                                    menu.item(
+                                        PopupMenuItem::new(format!(
+                                            "{}  ·  {}",
+                                            backup.name,
+                                            ui::relative_time(backup.timestamp)
+                                        ))
+                                        .on_click(
+                                            view_action(&view, move |this, window, cx| {
+                                                this.restore_backup(
+                                                    entry.clone(),
+                                                    backup.clone(),
+                                                    window,
+                                                    cx,
+                                                )
+                                            }),
+                                        ),
+                                    )
+                                },
+                            )
+                        },
+                    )
+                };
 
-                let view = view.clone();
-                let entry = entry.clone();
-                menu.submenu_with_icon(
-                    Some(Icon::new(IconName::RotateCcw)),
-                    t!("actions.restoreFromBackup").to_string(),
-                    window,
-                    cx,
-                    move |menu, _, _| {
-                        backups.iter().fold(
-                            menu.max_h(px(320.)).scrollable(true),
-                            |menu, backup| {
-                                let entry = entry.clone();
-                                let backup = backup.clone();
-                                menu.item(
-                                    PopupMenuItem::new(format!(
-                                        "{}  ·  {}",
-                                        backup.name,
-                                        ui::relative_time(backup.timestamp)
-                                    ))
-                                    .on_click(view_action(
-                                        &view,
-                                        move |this, window, cx| {
-                                            this.restore_backup(
-                                                entry.clone(),
-                                                backup.clone(),
-                                                window,
-                                                cx,
-                                            )
-                                        },
-                                    )),
-                                )
-                            },
-                        )
-                    },
+                menu.separator().item(
+                    PopupMenuItem::new(t!("actions.removeFromProfile").to_string())
+                        .icon(IconName::Trash)
+                        .on_click(view_action(&view, {
+                            let entry = entry.clone();
+                            move |this, window, cx| {
+                                this.remove_from_profile(entry.clone(), window, cx)
+                            }
+                        })),
                 )
             })
     }

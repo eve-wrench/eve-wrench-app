@@ -222,6 +222,59 @@ impl MainView {
         );
     }
 
+    pub(super) fn remove_from_profile(
+        &mut self,
+        entry: SettingsEntry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = cx.entity().downgrade();
+        confirm(
+            ConfirmOptions {
+                title: t!("dialog.removeFromProfile").into(),
+                description: t!(
+                    "dialog.removeFromProfileDesc",
+                    name = entry.display_name,
+                    profile = entry.profile
+                )
+                .into(),
+                ok_text: t!("dialog.remove").into(),
+                destructive: true,
+            },
+            window,
+            cx,
+            move |window, cx| {
+                let entry = entry.clone();
+                view.update(cx, |this, cx| this.removal_confirmed(entry, window, cx))
+                    .ok();
+            },
+        );
+    }
+
+    fn removal_confirmed(
+        &mut self,
+        entry: SettingsEntry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let path = entry.path.clone();
+        let name = entry.display_name.clone();
+        self.run_job(
+            window,
+            cx,
+            move |_| backups::remove_settings(&path, &name),
+            move |_, result, window, cx| match result {
+                Ok(_) => ui::notify_success(
+                    t!("toast.profileEntryRemoved"),
+                    t!("toast.profileEntryRemovedDesc", name = entry.display_name),
+                    window,
+                    cx,
+                ),
+                Err(e) => ui::notify_error(t!("toast.removeFailed"), e, window, cx),
+            },
+        );
+    }
+
     pub(super) fn restore_backup(
         &mut self,
         entry: SettingsEntry,

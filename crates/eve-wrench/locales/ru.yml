@@ -31,6 +31,9 @@ dialog:
   applyBackup: "Применить бэкап"
   applyBackupDesc: "Применить „%{backup}“ к „%{target}“? Текущие настройки будут перезаписаны."
   apply: "Применить"
+  removeFromProfile: "Убрать из профиля"
+  removeFromProfileDesc: "Убрать „%{name}“ из профиля „%{profile}“? Копия настроек сохранится во вкладке бэкапов. Убедитесь, что этот профиль сейчас не используется — при логауте клиент запишет настройки заново."
+  remove: "Убрать"
   exportSettings: "Экспорт настроек EVE"
   importSettings: "Импорт настроек EVE"
 toast:
@@ -67,6 +70,9 @@ toast:
   backupsDeleted: "Бэкапы удалены"
   backupsDeletedDesc: "Удалено резервных копий: %{count}."
   deleteFailed: "Удаление не удалось"
+  profileEntryRemoved: "Убрано из профиля"
+  profileEntryRemovedDesc: "„%{name}“ удалено, копия сохранена во вкладке бэкапов."
+  removeFailed: "Не удалось убрать"
   backupRestored: "Бэкап восстановлен"
   backupRestoredDesc: "Бэкап „%{name}“ применён"
   restoreFailed: "Восстановление не удалось"
@@ -170,6 +176,7 @@ actions:
   editWindowLayout: "Раскладка окон"
   shareSettings: "Поделиться настройками..."
   importShared: "Импортировать общие настройки..."
+  removeFromProfile: "Убрать из профиля"
 formationEditor:
   share: "Поделиться или импортировать формации"
   copySelected: "Скопировать выбранную формацию"

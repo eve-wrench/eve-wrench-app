@@ -31,6 +31,9 @@ dialog:
   applyBackup: "应用备份"
   applyBackupDesc: "将\"%{backup}\"应用到 %{target}？这将覆盖当前设置。"
   apply: "应用"
+  removeFromProfile: "从配置中移除"
+  removeFromProfileDesc: "将\"%{name}\"从配置\"%{profile}\"中移除？备份会保留在备份标签页中。请确保此配置当前未被使用，否则客户端会在登出时重新写入设置。"
+  remove: "移除"
   exportSettings: "导出EVE设置"
   importSettings: "导入EVE设置"
 toast:
@@ -67,6 +70,9 @@ toast:
   backupsDeleted: "备份已删除"
   backupsDeletedDesc: "已移除 %{count} 个备份"
   deleteFailed: "删除失败"
+  profileEntryRemoved: "已从配置中移除"
+  profileEntryRemovedDesc: "已移除\"%{name}\"，备份已保存到备份标签页。"
+  removeFailed: "移除失败"
   backupRestored: "备份已恢复"
   backupRestoredDesc: "\"%{name}\" 已应用"
   restoreFailed: "恢复失败"
@@ -170,6 +176,7 @@ actions:
   editWindowLayout: "窗口布局"
   shareSettings: "分享设置..."
   importShared: "导入分享的设置..."
+  removeFromProfile: "从配置中移除"
 formationEditor:
   share: "分享或导入阵型"
   copySelected: "复制所选阵型"
