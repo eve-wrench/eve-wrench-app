@@ -9,6 +9,8 @@ mod main_window;
 mod sharing;
 mod store;
 mod table;
+#[cfg(target_os = "macos")]
+mod touchbar_guard;
 mod ui;
 mod updater;
 
@@ -25,6 +27,8 @@ pub const LOCALES: [(&str, &str); 3] = [("en", "English"), ("ru", "Русски�
 
 fn main() {
     logging::init();
+    #[cfg(target_os = "macos")]
+    touchbar_guard::install();
 
     gpui_kit::application()
         .with_assets(assets::AppAssets)
