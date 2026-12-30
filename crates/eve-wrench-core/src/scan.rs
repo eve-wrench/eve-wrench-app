@@ -101,7 +101,7 @@ fn scan_profiles(server_path: &Path, server: Server) -> Vec<ProfileData> {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or_default();
-        let profile_name = dir_name.trim_start_matches("settings_");
+        let profile_name = dir_name.strip_prefix("settings_").unwrap_or(dir_name);
 
         let mut accounts = Vec::new();
         let mut characters = Vec::new();

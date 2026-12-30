@@ -190,6 +190,17 @@ impl AppData {
             .filter(|b| b.kind == entry.kind && b.original_id == entry.id)
     }
 
+    // Profiles of the entry's server that hold no settings for it yet.
+    pub fn profiles_without(&self, entry: &SettingsEntry) -> Vec<ProfileData> {
+        self.servers
+            .iter()
+            .filter(|s| s.info.id == entry.server)
+            .flat_map(|s| &s.profiles)
+            .filter(|p| p.entries(entry.kind).iter().all(|e| e.id != entry.id))
+            .cloned()
+            .collect()
+    }
+
     // Character IDs below 90,000,000 are NPC or test ranges ESI can't resolve.
     pub fn esi_character_ids(&self) -> Vec<i64> {
         let mut ids: Vec<i64> = self

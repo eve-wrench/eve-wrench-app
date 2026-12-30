@@ -13,6 +13,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
 
+use super::profiles::{Transfer, profile_label};
 use super::title_bar::view_action;
 use super::{DragPreview, DraggedSettings, MainView, Sort, SortColumn, Source, Tab};
 use crate::table::{self, Column};
@@ -188,16 +189,24 @@ impl MainView {
             source: t!("actions.source").to_string().into(),
             target: t!("actions.target").to_string().into(),
         };
-        let sections: Vec<(&ProfileData, SettingsKind)> = server
-            .profiles
-            .iter()
-            .flat_map(|profile| {
-                [SettingsKind::User, SettingsKind::Char]
-                    .into_iter()
-                    .filter(|kind| !profile.entries(*kind).is_empty())
-                    .map(move |kind| (profile, kind))
-            })
+        let Some(profile) = self.active_profile(server) else {
+            return div().into_any_element();
+        };
+        let sections: Vec<(&ProfileData, SettingsKind)> = [SettingsKind::User, SettingsKind::Char]
+            .into_iter()
+            .filter(|kind| !profile.entries(*kind).is_empty())
+            .map(|kind| (profile, kind))
             .collect();
+        let empty_hint = sections.is_empty().then(|| {
+            div()
+                .px_4()
+                .py_6()
+                .border_b_1()
+                .border_color(cx.theme().border.opacity(0.6))
+                .text_color(cx.theme().muted_foreground)
+                .whitespace_normal()
+                .child(t!("profiles.empty").to_string())
+        });
 
         let mut tops = Vec::with_capacity(sections.len() + 1);
         let mut y = px(0.);
@@ -208,7 +217,8 @@ impl MainView {
         tops.push(y);
 
         let scroll_top = -self.browser_scroll.offset().y;
-        let pinned = tops.iter().rposition(|top| *top < scroll_top).map(|index| {
+        let pinned_index = tops.iter().rposition(|top| *top < scroll_top);
+        let pinned = pinned_index.filter(|_| !sections.is_empty()).map(|index| {
             let next = tops.get(index + 1).copied();
             let shift = next
                 .map(|next| (next - scroll_top - ui::HEADER_HEIGHT).min(px(0.)))
@@ -244,6 +254,7 @@ impl MainView {
         let server_paths = server.info.server_paths.clone();
         let muted = cx.theme().muted_foreground;
         let content = v_flex()
+            .children(empty_hint)
             .children(section_elements)
             .child(self.extra_header(cx))
             .child(
@@ -294,7 +305,7 @@ impl MainView {
             );
 
         // Clipped so a header being pushed out never paints over the tabs
-        div()
+        let list = div()
             .relative()
             .flex_1()
             .min_h_0()
@@ -308,7 +319,13 @@ impl MainView {
                     .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                     .child(content),
             )
-            .children(pinned)
+            .children(pinned);
+
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .child(self.render_profile_bar(server, profile, cx))
+            .child(list)
             .into_any_element()
     }
 
@@ -386,16 +403,6 @@ impl MainView {
             SettingsKind::Char => this.character_sort.toggle(column, false),
         };
         let can_add_all = self.source.as_ref().is_some_and(|s| s.kind() == kind);
-        // The install folder only shows when the server has several, the
-        // profile only when it is not the default one
-        let origin = [
-            profile.install.as_deref(),
-            Some(profile.name.as_str()).filter(|name| !name.eq_ignore_ascii_case("default")),
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" · ");
         let count = profile.entries(kind).len();
 
         let name = self.sort_control(
@@ -403,8 +410,7 @@ impl MainView {
             h_flex()
                 .gap_2()
                 .child(ui::section_title(title.to_string()))
-                .child(ui::count_label(count, cx))
-                .when(!origin.is_empty(), |this| this.child(format!("· {origin}"))),
+                .child(ui::count_label(count, cx)),
             SortColumn::Name,
             sort,
             set_sort,
@@ -753,7 +759,53 @@ impl MainView {
                     )
                 };
 
-                menu.separator().item(
+                let destinations = data.profiles_without(&entry);
+                let transfers = [
+                    (Transfer::Copy, IconName::Copy, t!("actions.copyToProfile")),
+                    (
+                        Transfer::Move,
+                        IconName::ArrowLeftRight,
+                        t!("actions.moveToProfile"),
+                    ),
+                ];
+                let menu = transfers
+                    .into_iter()
+                    .filter(|_| !destinations.is_empty())
+                    .fold(menu.separator(), |menu, (transfer, icon, label)| {
+                        let view = view.clone();
+                        let entry = entry.clone();
+                        let destinations = destinations.clone();
+                        menu.submenu_with_icon(
+                            Some(Icon::new(icon)),
+                            label.to_string(),
+                            window,
+                            cx,
+                            move |menu, _, _| {
+                                destinations.iter().fold(
+                                    menu.max_h(px(320.)).scrollable(true),
+                                    |menu, profile| {
+                                        let entry = entry.clone();
+                                        let profile = profile.clone();
+                                        menu.item(
+                                            PopupMenuItem::new(profile_label(&profile)).on_click(
+                                                view_action(&view, move |this, window, cx| {
+                                                    this.transfer_to_profile(
+                                                        transfer,
+                                                        entry.clone(),
+                                                        profile.clone(),
+                                                        window,
+                                                        cx,
+                                                    )
+                                                }),
+                                            ),
+                                        )
+                                    },
+                                )
+                            },
+                        )
+                    });
+
+                menu.item(
                     PopupMenuItem::new(t!("actions.removeFromProfile").to_string())
                         .icon(IconName::Trash)
                         .on_click(view_action(&view, {
@@ -973,6 +1025,16 @@ impl MainView {
                                         let backup = backup.clone();
                                         move |this, _, cx| {
                                             this.set_source(Source::Backup(backup.clone()), cx)
+                                        }
+                                    })),
+                            );
+                            let menu = menu.item(
+                                PopupMenuItem::new(t!("actions.restoreOriginal").to_string())
+                                    .icon(IconName::RotateCcw)
+                                    .on_click(view_action(&view, {
+                                        let backup = backup.clone();
+                                        move |this, window, cx| {
+                                            this.restore_original(backup.clone(), window, cx)
                                         }
                                     })),
                             );

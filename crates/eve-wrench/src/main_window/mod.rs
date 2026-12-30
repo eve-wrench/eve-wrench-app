@@ -4,6 +4,7 @@ mod confirmations;
 mod copy_panel;
 mod dialogs;
 mod drone_groups;
+mod profiles;
 mod settings_panel;
 mod share;
 mod title_bar;
@@ -176,6 +177,8 @@ struct AliasEdit {
 pub struct MainView {
     store: Entity<Store>,
     tab: Option<Tab>,
+    // Path of the profile shown per server, the default one if unset
+    profiles: HashMap<Server, String>,
     source: Option<Source>,
     targets: Vec<SettingsEntry>,
     groups: HashMap<&'static str, bool>,
@@ -188,7 +191,6 @@ pub struct MainView {
     announce_refresh: bool,
     browser_scroll: ScrollHandle,
     settings_panel: Entity<settings_panel::SettingsPanel>,
-    _dialog_subscription: Option<Subscription>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -241,6 +243,7 @@ impl MainView {
         Self {
             store,
             tab: None,
+            profiles: HashMap::new(),
             source: None,
             targets: Vec::new(),
             groups: COPY_GROUPS.iter().map(|g| (g.id, g.default_on)).collect(),
@@ -256,7 +259,6 @@ impl MainView {
             browser_scroll: ScrollHandle::new(),
             settings_panel,
             announce_refresh: false,
-            _dialog_subscription: None,
             _subscriptions: subscriptions,
         }
     }

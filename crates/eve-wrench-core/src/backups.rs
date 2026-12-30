@@ -5,7 +5,7 @@ use crate::marshal::unix_now;
 use crate::model::{BackupEntry, SettingsKind};
 use crate::scan::{parse_backup_file, parse_core_filename};
 
-fn kind_str(kind: SettingsKind) -> &'static str {
+pub(crate) fn kind_str(kind: SettingsKind) -> &'static str {
     match kind {
         SettingsKind::User => "user",
         SettingsKind::Char => "char",

@@ -35,7 +35,7 @@ impl MainView {
         .detach();
     }
 
-    fn auto_backup(&self, cx: &App) -> bool {
+    pub(super) fn auto_backup(&self, cx: &App) -> bool {
         self.store.read(cx).config().auto_backup
     }
 

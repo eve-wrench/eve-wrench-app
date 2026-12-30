@@ -16,3 +16,4 @@ flate2 = "1"
 sha2 = "0.11"
 ureq = { version = "3", features = ["json"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
+trash = "5.4.2"
