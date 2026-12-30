@@ -11,7 +11,7 @@ use crate::updater::AvailableUpdate;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{DialogAction, DialogClose, DialogFooter};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex,
@@ -29,6 +29,14 @@ pub(super) struct ConfirmOptions {
     pub description: SharedString,
     pub ok_text: SharedString,
     pub destructive: bool,
+}
+
+pub(super) struct NamePrompt {
+    pub title: SharedString,
+    pub description: SharedString,
+    pub placeholder: SharedString,
+    pub value: SharedString,
+    pub ok_text: SharedString,
 }
 
 pub(super) fn confirm(
@@ -63,53 +71,62 @@ impl MainView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.prompt_name(
+            NamePrompt {
+                title: t!("dialog.createBackup").into(),
+                description: t!("dialog.createBackupDesc", name = entry.display_name).into(),
+                placeholder: t!("dialog.backupName").into(),
+                value: entry.display_name.clone().into(),
+                ok_text: t!("dialog.create").into(),
+            },
+            window,
+            cx,
+            move |this, name, window, cx| this.do_create_backup(entry.clone(), name, window, cx),
+        );
+    }
+
+    // Asks for a name; blank input keeps the dialog open. Enter reaches
+    // `on_ok` through the dialog itself.
+    pub(super) fn prompt_name(
+        &mut self,
+        options: NamePrompt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        on_submit: impl Fn(&mut Self, String, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(t!("dialog.backupName").to_string())
-                .default_value(entry.display_name.clone())
+                .placeholder(options.placeholder.clone())
+                .default_value(options.value.clone())
         });
         let view = cx.entity().downgrade();
-        let description = t!("dialog.createBackupDesc", name = entry.display_name).to_string();
 
         let submit = Rc::new({
             let input = input.clone();
-            let view = view.clone();
             move |window: &mut Window, cx: &mut App| -> bool {
                 let name = input.read(cx).value().trim().to_string();
                 if name.is_empty() {
                     return false;
                 }
-                let entry = entry.clone();
-                view.update(cx, |this, cx| {
-                    this.do_create_backup(entry, name, window, cx)
-                })
-                .ok();
+                view.update(cx, |this, cx| on_submit(this, name, window, cx))
+                    .ok();
                 true
             }
         });
-
-        self._dialog_subscription = Some(cx.subscribe_in(&input, window, {
-            let submit = submit.clone();
-            move |_, _, event, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) && submit(window, cx) {
-                    window.close_dialog(cx);
-                }
-            }
-        }));
 
         window.open_dialog(cx, {
             let input = input.clone();
             move |dialog, _, _| {
                 let submit = submit.clone();
                 dialog
-                    .title(t!("dialog.createBackup").to_string())
+                    .title(options.title.clone())
                     .child(
                         v_flex()
                             .gap_3()
-                            .child(div().text_sm().child(description.clone()))
+                            .child(div().text_sm().child(options.description.clone()))
                             .child(Input::new(&input)),
                     )
-                    .footer(dialog_buttons(t!("dialog.create").to_string()))
+                    .footer(dialog_buttons(options.ok_text.to_string()))
                     .on_ok(move |_, window, cx| submit(window, cx))
             }
         });

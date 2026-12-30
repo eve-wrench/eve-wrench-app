@@ -93,10 +93,26 @@ migrate, and every target is backed up first.
 | Docked panels                | Docked map and skill planner panel state                       |
 | Search history & suggestions | Typed search history and autocomplete (off by default)         |
 
+### 🗃️ Profiles
+
+Each server has a row with its settings profiles. Pick one to see the accounts
+and characters in it.
+
+- **Create**, **duplicate**, **rename** and **delete** profiles. Deleted ones go
+  to the system trash, and the default profile can't be renamed or deleted
+- **Move** an account or character by dragging it onto another profile, or
+  **copy**, move and **remove** it from its ⋯ menu. An entry the other profile
+  already has is never overwritten, and removing saves a backup first
+
+Close the clients using a profile before changing it: they write their settings
+back on logout.
+
 ### 💾 Backups
 
 - **Create** named backups from the ⋯ menu on any account or character
 - **Restore** a backup to its original entity, or **apply** it to any compatible one
+- **Restore to original profile** in the Backups tab also brings back an account or
+  character that was removed from its profile
 - **Bulk manage** in the Backups tab: sort by name or time, select multiple, and
   delete in one action
 - **Automatic backups before changes**: toggle _"Back up before changes"_ in the

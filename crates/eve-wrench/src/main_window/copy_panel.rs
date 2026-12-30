@@ -1,5 +1,5 @@
-use eve_wrench_core::SettingsKind;
 use eve_wrench_core::copy::COPY_GROUPS;
+use eve_wrench_core::{SettingsEntry, SettingsKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
@@ -130,6 +130,7 @@ impl MainView {
                 let name = v_flex()
                     .min_w_0()
                     .child(div().truncate().child(source.display_name().to_string()))
+                    .children(entry.and_then(|e| Self::profile_hint(e, cx)))
                     .when(entry.is_none(), |this| {
                         this.child(
                             div()
@@ -165,6 +166,17 @@ impl MainView {
             .on_drop(cx.listener(|this, dragged: &DraggedSettings, _, cx| {
                 this.set_source(dragged.0.clone(), cx)
             }))
+    }
+
+    // The same account or character can be in several profiles.
+    fn profile_hint(entry: &SettingsEntry, cx: &App) -> Option<Div> {
+        (!entry.profile.eq_ignore_ascii_case("default")).then(|| {
+            div()
+                .truncate()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(entry.profile.clone())
+        })
     }
 
     fn render_targets(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -210,9 +222,10 @@ impl MainView {
                     &PANEL_COLUMNS,
                     [
                         ui::entry_avatar(target.kind, portrait, px(24.), cx),
-                        div()
-                            .truncate()
-                            .child(target.display_name.clone())
+                        v_flex()
+                            .min_w_0()
+                            .child(div().truncate().child(target.display_name.clone()))
+                            .children(Self::profile_hint(target, cx))
                             .into_any_element(),
                         ui::server_badge(target.server).into_any_element(),
                         remove.into_any_element(),
