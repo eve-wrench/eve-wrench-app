@@ -23,7 +23,7 @@ jobs:
         name: Update
         runs-on: ubuntu-24.04
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
 
             - name: Compare client builds
               id: client
@@ -47,7 +47,7 @@ jobs:
             - name: Restore checked build
               if: steps.client.outputs.changed == 'true'
               id: checked
-              uses: actions/cache/restore@v4
+              uses: actions/cache/restore@v6
               with:
                   path: .client-checked
                   key: dialog-catalog-checked-${{ steps.client.outputs.latest }}
@@ -76,7 +76,7 @@ jobs:
 
             - name: Save checked build
               if: steps.generate.outcome == 'success' && steps.generate.outputs.dialogs != 'true'
-              uses: actions/cache/save@v4
+              uses: actions/cache/save@v6
               with:
                   path: .client-checked
                   key: dialog-catalog-checked-${{ steps.client.outputs.latest }}
