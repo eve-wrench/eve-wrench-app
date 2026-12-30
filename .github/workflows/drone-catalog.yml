@@ -22,7 +22,7 @@ jobs:
         name: Update
         runs-on: ubuntu-24.04
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
 
             - name: Compare SDE builds
               id: sde
@@ -48,7 +48,7 @@ jobs:
             - name: Restore checked build
               if: steps.sde.outputs.changed == 'true'
               id: checked
-              uses: actions/cache/restore@v4
+              uses: actions/cache/restore@v6
               with:
                   path: .sde-checked
                   key: drone-catalog-checked-${{ steps.sde.outputs.latest }}
@@ -78,7 +78,7 @@ jobs:
 
             - name: Save checked build
               if: steps.generate.outcome == 'success' && steps.generate.outputs.drones != 'true'
-              uses: actions/cache/save@v4
+              uses: actions/cache/save@v6
               with:
                   path: .sde-checked
                   key: drone-catalog-checked-${{ steps.sde.outputs.latest }}
